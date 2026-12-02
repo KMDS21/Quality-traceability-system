@@ -43,7 +43,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Textarea } from "@/components/ui/textarea"
 import { StatusBadge } from "@/components/StatusBadge"
 import { formatDateTime, titleCase } from "@/lib/format"
-import { CheckCircle2, Circle, Clock, ExternalLink, XCircle } from "lucide-react"
+import { CheckCircle2, Circle, Clock, Download, ExternalLink, Loader2, XCircle } from "lucide-react"
 import { toast } from "sonner"
 
 function latestLog(logs: StageLog[] | undefined, stageId: number): StageLog | undefined {
@@ -65,6 +65,7 @@ export function JobDetailPage() {
   const [failOpen, setFailOpen] = useState(false)
   const [failReasonId, setFailReasonId] = useState("")
   const [failNote, setFailNote] = useState("")
+  const [exporting, setExporting] = useState(false)
 
   const load = useCallback(() => {
     if (!id) return
@@ -94,6 +95,20 @@ export function JobDetailPage() {
     () => [...stages].sort((a, b) => a.orderNo - b.orderNo),
     [stages]
   )
+
+  const handleExport = async () => {
+    if (!job) return
+    setExporting(true)
+    try {
+      const { downloadJobReport } = await import("@/lib/pdf/jobReport")
+      downloadJobReport(job, orderedStages)
+      toast.success("PDF downloaded")
+    } catch {
+      toast.error("Could not create the PDF")
+    } finally {
+      setExporting(false)
+    }
+  }
 
   const act = async (result: "pass" | "fail") => {
     if (!job) return
@@ -154,7 +169,7 @@ export function JobDetailPage() {
             {job.dieType?.name} · {job.plant?.name} · created by {job.creator?.name}
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button variant="outline" asChild>
             <Link to="/jobs">All jobs</Link>
           </Button>
@@ -163,6 +178,14 @@ export function JobDetailPage() {
               <ExternalLink className="mr-2 size-4" />
               Trace
             </Link>
+          </Button>
+          <Button onClick={handleExport} disabled={exporting}>
+            {exporting ? (
+              <Loader2 className="mr-2 size-4 animate-spin" />
+            ) : (
+              <Download className="mr-2 size-4" />
+            )}
+            {exporting ? "Creating…" : "Download PDF"}
           </Button>
         </div>
       </div>
