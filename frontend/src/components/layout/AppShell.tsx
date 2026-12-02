@@ -8,12 +8,15 @@ import {
   LayoutDashboard,
   LogOut,
   Package,
+  PanelLeftClose,
+  PanelLeftOpen,
   ScrollText,
   Search,
   Tags,
   Users,
   Workflow,
 } from "lucide-react"
+import { useState } from "react"
 import { NavLink, Outlet, useNavigate } from "react-router-dom"
 import { useAuth } from "@/context/AuthContext"
 import { Badge } from "@/components/ui/badge"
@@ -47,7 +50,15 @@ const adminNav: NavItem[] = [
   { to: "/admin/audit", label: "Audit log", icon: ScrollText },
 ]
 
-function NavList({ items, onNavigate }: { items: NavItem[]; onNavigate?: () => void }) {
+function NavList({
+  items,
+  collapsed,
+  onNavigate,
+}: {
+  items: NavItem[]
+  collapsed?: boolean
+  onNavigate?: () => void
+}) {
   return (
     <nav className="space-y-1">
       {items.map((item) => (
@@ -56,17 +67,19 @@ function NavList({ items, onNavigate }: { items: NavItem[]; onNavigate?: () => v
           to={item.to}
           end={item.end}
           onClick={onNavigate}
+          title={collapsed ? item.label : undefined}
           className={({ isActive }) =>
             cn(
-              "flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors",
+              "flex items-center gap-3 rounded-md py-2 text-sm font-medium transition-colors",
+              collapsed ? "justify-center px-2" : "px-3",
               isActive
                 ? "bg-primary text-primary-foreground"
                 : "text-muted-foreground hover:bg-muted hover:text-foreground"
             )
           }
         >
-          <item.icon className="size-4" />
-          {item.label}
+          <item.icon className="size-4 shrink-0" />
+          {!collapsed && <span className="truncate">{item.label}</span>}
         </NavLink>
       ))}
     </nav>
@@ -76,6 +89,17 @@ function NavList({ items, onNavigate }: { items: NavItem[]; onNavigate?: () => v
 export function AppShell() {
   const { user, logout } = useAuth()
   const navigate = useNavigate()
+  const [collapsed, setCollapsed] = useState(
+    () => window.localStorage.getItem("dtqs.sidebar") === "collapsed"
+  )
+
+  const toggleSidebar = () => {
+    setCollapsed((previous) => {
+      const next = !previous
+      window.localStorage.setItem("dtqs.sidebar", next ? "collapsed" : "expanded")
+      return next
+    })
+  }
 
   const handleLogout = () => {
     logout()
@@ -85,7 +109,7 @@ export function AppShell() {
   return (
     <div className="min-h-svh bg-muted/30">
       <header className="sticky top-0 z-30 border-b bg-background/90 backdrop-blur print:hidden">
-        <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-4 px-4">
+        <div className="flex h-14 w-full items-center justify-between gap-4 px-4 lg:px-6">
           <div className="flex items-center gap-3">
             <span className="grid size-8 place-items-center rounded-md bg-primary text-sm font-bold text-primary-foreground">
               DT
@@ -104,14 +128,20 @@ export function AppShell() {
             <Badge variant="secondary" className="capitalize">
               {user?.role}
             </Badge>
-            <Button variant="ghost" size="icon" onClick={handleLogout} aria-label="Sign out">
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={handleLogout}
+              aria-label="Sign out"
+              className="lg:hidden"
+            >
               <LogOut className="size-4" />
             </Button>
           </div>
         </div>
 
         <div className="border-t lg:hidden">
-          <div className="mx-auto flex max-w-7xl gap-1 overflow-x-auto px-2 py-2">
+          <div className="flex w-full gap-1 overflow-x-auto px-2 py-2">
             {mainNav.map((item) => (
               <NavLink
                 key={item.to}
@@ -150,21 +180,61 @@ export function AppShell() {
         </div>
       </header>
 
-      <div className="mx-auto flex max-w-7xl gap-6 px-4 py-6">
-        <aside className="hidden w-56 shrink-0 lg:block print:hidden">
-          <div className="sticky top-20 space-y-6">
-            <NavList items={mainNav} />
-            {user?.role === "admin" && (
-              <>
-                <Separator />
-                <div className="space-y-1">
-                  <p className="px-3 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-                    Administration
-                  </p>
-                  <NavList items={adminNav} />
-                </div>
-              </>
-            )}
+      <div className="flex w-full items-start gap-6 px-4 py-6 lg:px-6">
+        <aside
+          className={cn(
+            "hidden shrink-0 transition-[width] duration-200 lg:block print:hidden",
+            collapsed ? "w-16" : "w-56"
+          )}
+        >
+          <div className="sticky top-20 flex h-[calc(100svh-6.5rem)] flex-col gap-4">
+            <div className={cn("flex", collapsed ? "justify-center" : "justify-end")}>
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={toggleSidebar}
+                aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+                title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+              >
+                {collapsed ? (
+                  <PanelLeftOpen className="size-4" />
+                ) : (
+                  <PanelLeftClose className="size-4" />
+                )}
+              </Button>
+            </div>
+
+            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto">
+              <NavList items={mainNav} collapsed={collapsed} />
+              {user?.role === "admin" && (
+                <>
+                  <Separator />
+                  <div className="space-y-1">
+                    {!collapsed && (
+                      <p className="px-3 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                        Administration
+                      </p>
+                    )}
+                    <NavList items={adminNav} collapsed={collapsed} />
+                  </div>
+                </>
+              )}
+            </div>
+
+            <div className="mt-auto border-t pt-4">
+              <Button
+                variant="ghost"
+                onClick={handleLogout}
+                title="Sign out"
+                className={cn(
+                  "w-full gap-3",
+                  collapsed ? "justify-center px-2" : "justify-start px-3"
+                )}
+              >
+                <LogOut className="size-4 shrink-0" />
+                {!collapsed && <span>Sign out</span>}
+              </Button>
+            </div>
           </div>
         </aside>
 
