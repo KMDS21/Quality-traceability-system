@@ -74,7 +74,7 @@ export function LoginPage() {
                   required
                   value={email}
                   onChange={(event) => setEmail(event.target.value)}
-                  placeholder="manager@dtqs.local"
+                  placeholder="manager@dtqs.com"
                 />
               </div>
               <div className="space-y-2">
@@ -94,7 +94,7 @@ export function LoginPage() {
                 {submitting ? "Signing in…" : "Sign in"}
               </Button>
               <p className="text-center text-xs text-muted-foreground">
-                Demo: admin@dtqs.local / Admin@12345 · manager@dtqs.local / Manager@12345
+                Demo: admin@dtqs.com / admin@123 · manager@dtqs.com / manager@123
               </p>
             </CardFooter>
           </form>
