@@ -10,6 +10,7 @@ const ProcessStage = require("./processStage")(sequelize)
 const FailReason = require("./failReason")(sequelize)
 const Job = require("./job")(sequelize)
 const JobStageLog = require("./jobStageLog")(sequelize)
+const JobStage = require("./jobStage")(sequelize)
 const ImportedDie = require("./importedDie")(sequelize)
 const AuditLog = require("./auditLog")(sequelize)
 
@@ -43,6 +44,11 @@ JobStageLog.belongsTo(Job, { foreignKey: "jobId", as: "job" })
 ProcessStage.hasMany(JobStageLog, { foreignKey: "stageId", as: "logs" })
 JobStageLog.belongsTo(ProcessStage, { foreignKey: "stageId", as: "stage" })
 
+Job.hasMany(JobStage, { foreignKey: "jobId", as: "stageSequence" })
+JobStage.belongsTo(Job, { foreignKey: "jobId", as: "job" })
+JobStage.belongsTo(ProcessStage, { foreignKey: "stageId", as: "stage" })
+ProcessStage.hasMany(JobStage, { foreignKey: "stageId", as: "jobStages" })
+
 User.hasMany(JobStageLog, { foreignKey: "performedBy", as: "stageActions" })
 JobStageLog.belongsTo(User, { foreignKey: "performedBy", as: "performer" })
 
@@ -63,6 +69,7 @@ module.exports = {
   ProcessStage,
   FailReason,
   Job,
+  JobStage,
   JobStageLog,
   ImportedDie,
   AuditLog,

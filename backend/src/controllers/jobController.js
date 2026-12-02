@@ -46,4 +46,9 @@ const update = asyncHandler(async (req, res) => {
   res.json({ data: job })
 })
 
-module.exports = { list, options, get, create, act, update }
+const updateStages = asyncHandler(async (req, res) => {
+  const job = await jobService.updateStageSequence(req.params.id, req.body, req.user)
+  res.json({ data: job })
+})
+
+module.exports = { list, options, get, create, act, update, updateStages }

@@ -51,6 +51,14 @@ export interface FailReason {
   isActive: boolean
 }
 
+export interface JobStage {
+  id: number
+  jobId: number
+  stageId: number
+  orderNo: number
+  stage: ProcessStage
+}
+
 export interface MaterialBatch {
   id: number
   batchNo: string
@@ -92,6 +100,7 @@ export interface Job {
   plant: Plant
   creator: { id: number; name: string }
   logs?: StageLog[]
+  stageSequence?: JobStage[]
 }
 
 export interface JobOptions {

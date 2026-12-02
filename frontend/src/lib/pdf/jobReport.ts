@@ -22,11 +22,13 @@ const STATUS: Record<Job["status"], { label: string; color: string }> = {
   failed: { label: "FAILED", color: COLOR.danger },
 }
 
-function sortLogs(logs: StageLog[]): StageLog[] {
-  return [...logs].sort(
-    (a, b) =>
-      (a.stage?.orderNo ?? 0) - (b.stage?.orderNo ?? 0) || a.attemptNo - b.attemptNo
-  )
+function sortLogs(logs: StageLog[], stages: ProcessStage[]): StageLog[] {
+  const position = new Map(stages.map((stage, index) => [stage.id, index]))
+  return [...logs].sort((a, b) => {
+    const ai = position.get(a.stage?.id ?? -1) ?? Number.MAX_SAFE_INTEGER
+    const bi = position.get(b.stage?.id ?? -1) ?? Number.MAX_SAFE_INTEGER
+    return ai - bi || a.attemptNo - b.attemptNo
+  })
 }
 
 interface StageProgress {
@@ -76,7 +78,7 @@ export function buildJobReport(
   generatedAt: Date = new Date()
 ): jsPDF {
   const doc = new jsPDF({ unit: "mm", format: "a4", compress: true })
-  const logs = sortLogs(job.logs ?? [])
+  const logs = sortLogs(job.logs ?? [], stages)
   const progress = stageProgress(stages, logs)
   const failure = logs.find((log) => log.result === "fail")
 

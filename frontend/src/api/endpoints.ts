@@ -47,6 +47,8 @@ export const jobsApi = {
   create: (payload: Record<string, unknown>) => unwrap<Job>(api.post("/jobs", payload)),
   act: (id: number | string, payload: Record<string, unknown>) =>
     unwrap<Job>(api.post(`/jobs/${id}/stages/current`, payload)),
+  updateStages: (id: number | string, payload: Record<string, unknown>) =>
+    unwrap<Job>(api.patch(`/jobs/${id}/stages`, payload)),
   update: (id: number | string, payload: Record<string, unknown>) =>
     unwrap<Job>(api.patch(`/jobs/${id}`, payload)),
 }

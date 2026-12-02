@@ -43,7 +43,20 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Textarea } from "@/components/ui/textarea"
 import { StatusBadge } from "@/components/StatusBadge"
 import { formatDateTime, titleCase } from "@/lib/format"
-import { CheckCircle2, Circle, Clock, Download, ExternalLink, Loader2, XCircle } from "lucide-react"
+import {
+  ArrowDown,
+  ArrowUp,
+  CheckCircle2,
+  Circle,
+  Clock,
+  Download,
+  ExternalLink,
+  Loader2,
+  Lock,
+  Pencil,
+  X,
+  XCircle,
+} from "lucide-react"
 import { toast } from "sonner"
 
 function latestLog(logs: StageLog[] | undefined, stageId: number): StageLog | undefined {
@@ -56,7 +69,6 @@ function latestLog(logs: StageLog[] | undefined, stageId: number): StageLog | un
 export function JobDetailPage() {
   const { id } = useParams()
   const [job, setJob] = useState<Job | null>(null)
-  const [stages, setStages] = useState<ProcessStage[]>([])
   const [reasons, setReasons] = useState<FailReason[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -66,6 +78,11 @@ export function JobDetailPage() {
   const [failReasonId, setFailReasonId] = useState("")
   const [failNote, setFailNote] = useState("")
   const [exporting, setExporting] = useState(false)
+  const [editOpen, setEditOpen] = useState(false)
+  const [editStageIds, setEditStageIds] = useState<number[]>([])
+  const [editReason, setEditReason] = useState("")
+  const [savingStages, setSavingStages] = useState(false)
+  const [catalog, setCatalog] = useState<ProcessStage[]>([])
 
   const load = useCallback(() => {
     if (!id) return
@@ -80,21 +97,87 @@ export function JobDetailPage() {
 
   useEffect(() => {
     load()
-    Promise.all([resourcesApi.stages(), resourcesApi.failReasons()])
-      .then(([stageList, reasonList]) => {
-        setStages(stageList)
-        setReasons(reasonList)
-      })
-      .catch(() => {
-        setStages([])
-        setReasons([])
-      })
+    resourcesApi
+      .failReasons()
+      .then(setReasons)
+      .catch(() => setReasons([]))
+    resourcesApi
+      .stages()
+      .then(setCatalog)
+      .catch(() => setCatalog([]))
   }, [load])
 
-  const orderedStages = useMemo(
-    () => [...stages].sort((a, b) => a.orderNo - b.orderNo),
-    [stages]
+  const orderedStages = useMemo(() => {
+    if (!job?.stageSequence?.length) return []
+    return [...job.stageSequence]
+      .sort((a, b) => a.orderNo - b.orderNo)
+      .map((entry) => ({ ...entry.stage, orderNo: entry.orderNo }))
+  }, [job])
+
+  const sequenceRows = useMemo(
+    () => [...(job?.stageSequence ?? [])].sort((a, b) => a.orderNo - b.orderNo),
+    [job]
   )
+
+  const lockedCount = useMemo(() => {
+    const index = sequenceRows.findIndex(
+      (row) => Number(row.stageId) === Number(job?.currentStage?.id)
+    )
+    return index === -1 ? sequenceRows.length : index + 1
+  }, [sequenceRows, job?.currentStage?.id])
+
+  const stageLookup = useMemo(() => {
+    const map = new Map<number, ProcessStage>()
+    catalog.forEach((stage) => map.set(stage.id, stage))
+    sequenceRows.forEach((row) => map.set(Number(row.stageId), row.stage))
+    return map
+  }, [catalog, sequenceRows])
+
+  const addableStages = useMemo(
+    () =>
+      catalog
+        .filter((stage) => stage.isActive && !editStageIds.includes(stage.id))
+        .sort((a, b) => a.orderNo - b.orderNo),
+    [catalog, editStageIds]
+  )
+
+  const openEditStages = () => {
+    setEditStageIds(sequenceRows.map((row) => Number(row.stageId)))
+    setEditReason("")
+    setEditOpen(true)
+  }
+
+  const moveEditStage = (index: number, direction: -1 | 1) => {
+    const target = index + direction
+    if (index < lockedCount || target < lockedCount || target >= editStageIds.length) return
+    setEditStageIds((current) => {
+      const next = [...current]
+      ;[next[index], next[target]] = [next[target]!, next[index]!]
+      return next
+    })
+  }
+
+  const saveEditStages = async () => {
+    if (!job) return
+    if (editReason.trim().length < 3) {
+      toast.error("Give a reason for the change")
+      return
+    }
+    setSavingStages(true)
+    try {
+      const updated = await jobsApi.updateStages(job.id, {
+        stageIds: editStageIds,
+        reason: editReason.trim(),
+      })
+      setJob(updated)
+      setEditOpen(false)
+      toast.success("Stage sequence updated")
+    } catch (caught) {
+      toast.error(apiError(caught))
+    } finally {
+      setSavingStages(false)
+    }
+  }
 
   const handleExport = async () => {
     if (!job) return
@@ -179,6 +262,12 @@ export function JobDetailPage() {
               Trace
             </Link>
           </Button>
+          {job.status === "in_progress" && (
+            <Button variant="outline" onClick={openEditStages}>
+              <Pencil className="mr-2 size-4" />
+              Edit stages
+            </Button>
+          )}
           <Button onClick={handleExport} disabled={exporting}>
             {exporting ? (
               <Loader2 className="mr-2 size-4 animate-spin" />
@@ -424,6 +513,149 @@ export function JobDetailPage() {
               onClick={() => act("fail")}
             >
               {acting ? "Saving…" : "Save failure"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={editOpen} onOpenChange={setEditOpen}>
+        <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Edit stage sequence</DialogTitle>
+            <DialogDescription>
+              Completed stages and the current stage are locked. Add, remove or reorder the
+              stages still ahead. A reason is required and recorded in the audit log.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-3">
+            <div className="overflow-hidden rounded-md border">
+              {editStageIds.map((stageId, index) => {
+                const stage = stageLookup.get(stageId)
+                const locked = index < lockedCount
+                const isCurrent = locked && index === lockedCount - 1
+                return (
+                  <div
+                    key={`${stageId}-${index}`}
+                    className={`flex items-center gap-2 border-b px-3 py-2 last:border-b-0 ${
+                      locked ? "bg-muted/40" : "bg-background"
+                    }`}
+                  >
+                    <span className="w-5 shrink-0 text-xs text-muted-foreground">
+                      {index + 1}.
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium">
+                        {stage?.name ?? `Stage ${stageId}`}
+                      </p>
+                      <p className="truncate text-[11px] text-muted-foreground">
+                        {isCurrent
+                          ? "Current stage · locked"
+                          : locked
+                            ? "Completed · locked"
+                            : stage?.workstation?.name ?? "Upcoming"}
+                      </p>
+                    </div>
+                    {locked ? (
+                      <Lock className="size-3.5 shrink-0 text-muted-foreground" />
+                    ) : (
+                      <>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="size-7"
+                          disabled={index <= lockedCount}
+                          onClick={() => moveEditStage(index, -1)}
+                          aria-label="Move up"
+                        >
+                          <ArrowUp className="size-3.5" />
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="size-7"
+                          disabled={index >= editStageIds.length - 1}
+                          onClick={() => moveEditStage(index, 1)}
+                          aria-label="Move down"
+                        >
+                          <ArrowDown className="size-3.5" />
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="size-7 text-muted-foreground hover:text-destructive"
+                          onClick={() =>
+                            setEditStageIds((current) =>
+                              current.filter((_, position) => position !== index)
+                            )
+                          }
+                          aria-label="Remove"
+                        >
+                          <X className="size-3.5" />
+                        </Button>
+                      </>
+                    )}
+                  </div>
+                )
+              })}
+            </div>
+
+            <Select
+              value=""
+              onValueChange={(value) =>
+                setEditStageIds((current) => [...current, Number(value)])
+              }
+              disabled={addableStages.length === 0}
+            >
+              <SelectTrigger className="w-full">
+                <span className="flex items-center gap-2 text-sm">
+                  <Pencil className="size-4" />
+                  {addableStages.length === 0
+                    ? "All stages already in this job"
+                    : "Add a stage"}
+                </span>
+              </SelectTrigger>
+              <SelectContent position="popper" align="start" className="max-h-72">
+                {addableStages.map((stage) => (
+                  <SelectItem key={stage.id} value={String(stage.id)}>
+                    {stage.orderNo}. {stage.name}
+                    {stage.workstation ? ` · ${stage.workstation.name}` : ""}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+
+            <div className="space-y-2">
+              <Label htmlFor="stage-reason">Reason for change</Label>
+              <Textarea
+                id="stage-reason"
+                rows={3}
+                value={editReason}
+                onChange={(event) => setEditReason(event.target.value)}
+                placeholder="e.g. Heat treatment was left out by mistake"
+              />
+              <p className="text-xs text-muted-foreground">
+                Recorded in the audit log with your name.
+              </p>
+            </div>
+          </div>
+
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setEditOpen(false)}
+              disabled={savingStages}
+            >
+              Cancel
+            </Button>
+            <Button
+              onClick={saveEditStages}
+              disabled={savingStages || editReason.trim().length < 3}
+            >
+              {savingStages ? "Saving..." : "Save sequence"}
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -19,6 +19,7 @@ import { NavLink, Outlet, useNavigate } from "react-router-dom"
 import { useAuth } from "@/context/AuthContext"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { ThemeToggle } from "@/components/ThemeToggle"
 import { cn } from "@/lib/utils"
 
 interface NavItem {
@@ -146,6 +147,7 @@ export function AppShell() {
             <Badge variant="secondary" className="capitalize">
               {user?.role}
             </Badge>
+            <ThemeToggle />
             <Button
               variant="ghost"
               size="icon"

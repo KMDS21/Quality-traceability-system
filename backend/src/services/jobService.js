@@ -9,12 +9,13 @@ const {
   Workstation,
   ProcessStage,
   User,
+  JobStage,
   JobStageLog,
   FailReason,
 } = require("../models")
 const ApiError = require("../utils/ApiError")
 const auditService = require("./auditService")
-const { nextStageAfter, assertStageActionAllowed } = require("../domain/jobRules")
+const { nextInSequence, assertStageActionAllowed } = require("../domain/jobRules")
 
 const summaryIncludes = [
   { model: DieType, as: "dieType", attributes: ["id", "name"] },
@@ -34,6 +35,23 @@ const summaryIncludes = [
   { model: User, as: "creator", attributes: ["id", "name"] },
 ]
 
+const sequenceIncludes = [
+  {
+    model: JobStage,
+    as: "stageSequence",
+    include: [
+      {
+        model: ProcessStage,
+        as: "stage",
+        attributes: ["id", "name", "orderNo", "isActive"],
+        include: [
+          { model: Workstation, as: "workstation", attributes: ["id", "name", "location"] },
+        ],
+      },
+    ],
+  },
+]
+
 const logIncludes = [
   {
     model: JobStageLog,
@@ -46,19 +64,28 @@ const logIncludes = [
   },
 ]
 
+function sortStageSequence(job) {
+  if (job?.stageSequence) {
+    job.stageSequence.sort((a, b) => a.orderNo - b.orderNo)
+  }
+  return job
+}
+
 function findById(id, options = {}) {
-  const include = options.withLogs ? [...summaryIncludes, ...logIncludes] : summaryIncludes
+  const include = [...summaryIncludes, ...sequenceIncludes]
+  if (options.withLogs) include.push(...logIncludes)
   const query = { include, transaction: options.transaction }
   // Postgres rejects FOR UPDATE on the nullable side of an outer join, and the
   // summary includes are LEFT JOINs. Scope the row lock to the jobs table.
   if (options.lock && options.transaction) {
     query.lock = { level: options.transaction.LOCK.UPDATE, of: Job }
   }
-  return Job.findByPk(id, query)
+  return Job.findByPk(id, query).then(sortStageSequence)
 }
 
 function findByJobNo(jobNo, options = {}) {
-  const include = options.withLogs ? [...summaryIncludes, ...logIncludes] : summaryIncludes
+  const include = [...summaryIncludes, ...sequenceIncludes]
+  if (options.withLogs) include.push(...logIncludes)
   return Job.findOne({
     where: { jobNo },
     include,
@@ -66,7 +93,7 @@ function findByJobNo(jobNo, options = {}) {
     order: options.withLogs
       ? [[{ model: JobStageLog, as: "logs" }, "completedAt", "ASC"]]
       : undefined,
-  })
+  }).then(sortStageSequence)
 }
 
 async function list(filters, { limit, offset }) {
@@ -169,11 +196,27 @@ async function create(payload, actor) {
     const plant = await Plant.findByPk(payload.plantId, { transaction })
     if (!plant || !plant.isActive) throw ApiError.unprocessable("Plant is not available")
 
-    const stages = await ProcessStage.findAll({
-      where: { isActive: true },
-      order: [["orderNo", "ASC"]],
-      transaction,
-    })
+    const requested = Array.isArray(payload.stageIds) ? payload.stageIds.map(Number) : []
+    let stages
+    if (requested.length > 0) {
+      if (new Set(requested).size !== requested.length) {
+        throw ApiError.unprocessable("Each stage can appear only once in a job")
+      }
+      const found = await ProcessStage.findAll({ where: { id: requested }, transaction })
+      if (found.length !== requested.length) {
+        throw ApiError.unprocessable("One or more selected stages do not exist")
+      }
+      const inactive = found.find((stage) => !stage.isActive)
+      if (inactive) throw ApiError.unprocessable(`Stage ${inactive.name} is inactive`)
+      const byId = new Map(found.map((stage) => [stage.id, stage]))
+      stages = requested.map((id) => byId.get(id))
+    } else {
+      stages = await ProcessStage.findAll({
+        where: { isActive: true },
+        order: [["orderNo", "ASC"]],
+        transaction,
+      })
+    }
     if (stages.length === 0) throw ApiError.unprocessable("No process stages are configured")
 
     const jobNo = String(payload.jobNo).trim()
@@ -195,6 +238,15 @@ async function create(payload, actor) {
       { transaction }
     )
 
+    await JobStage.bulkCreate(
+      stages.map((stage, index) => ({
+        jobId: job.id,
+        stageId: stage.id,
+        orderNo: index + 1,
+      })),
+      { transaction }
+    )
+
     await auditService.record({
       userId: actor.id,
       action: "create",
@@ -205,6 +257,7 @@ async function create(payload, actor) {
         materialBatchId: job.materialBatchId,
         dieTypeId: job.dieTypeId,
         plantId: job.plantId,
+        stageIds: stages.map((stage) => stage.id),
       },
       transaction,
     })
@@ -225,15 +278,14 @@ async function actOnCurrentStage(jobId, payload, actor) {
       hasCurrentStage: Boolean(job.currentStageId),
     })
 
-    const stages = await ProcessStage.findAll({
-      where: { isActive: true },
-      order: [["orderNo", "ASC"]],
-      transaction,
-    })
-    const current =
-      stages.find((stage) => stage.id === job.currentStageId) ||
-      (await ProcessStage.findByPk(job.currentStageId, { transaction }))
-    if (!current) throw ApiError.unprocessable("Current stage no longer exists")
+    const sequence = job.stageSequence || []
+    const currentEntry = sequence.find(
+      (item) => Number(item.stageId) === Number(job.currentStageId)
+    )
+    if (!currentEntry || !currentEntry.stage) {
+      throw ApiError.unprocessable("Current stage is not part of this job's sequence")
+    }
+    const current = currentEntry.stage
 
     let failReason = null
     if (payload.result === "fail") {
@@ -267,7 +319,7 @@ async function actOnCurrentStage(jobId, payload, actor) {
     )
 
     const before = { status: job.status, currentStageId: job.currentStageId }
-    let nextStage = null
+    let nextEntry = null
 
     if (payload.result === "fail") {
       await job.update(
@@ -275,10 +327,10 @@ async function actOnCurrentStage(jobId, payload, actor) {
         { transaction }
       )
     } else {
-      nextStage = nextStageAfter(stages, current.id)
-      if (nextStage) {
+      nextEntry = nextInSequence(sequence, current.id)
+      if (nextEntry) {
         await job.update(
-          { currentStageId: nextStage.id, currentStageStartedAt: completedAt },
+          { currentStageId: nextEntry.stageId, currentStageStartedAt: completedAt },
           { transaction }
         )
       } else {
@@ -301,7 +353,7 @@ async function actOnCurrentStage(jobId, payload, actor) {
         stageName: current.name,
         failReasonId: failReason ? failReason.id : null,
         note: payload.note || null,
-        status: payload.result === "fail" ? "failed" : nextStage ? "in_progress" : "completed",
+        status: payload.result === "fail" ? "failed" : nextEntry ? "in_progress" : "completed",
       },
       transaction,
     })
@@ -363,9 +415,81 @@ async function listForFilterOptions() {
     }),
     DieType.findAll({ where: { isActive: true }, order: [["name", "ASC"]], limit: 100 }),
     Plant.findAll({ where: { isActive: true }, order: [["name", "ASC"]], limit: 100 }),
-    ProcessStage.findAll({ where: { isActive: true }, order: [["orderNo", "ASC"]] }),
+    ProcessStage.findAll({
+      where: { isActive: true },
+      order: [["orderNo", "ASC"]],
+      include: [
+        { model: Workstation, as: "workstation", attributes: ["id", "name", "location"] },
+      ],
+    }),
   ])
   return { batches, dieTypes, plants, stages }
+}
+
+async function updateStageSequence(jobId, payload, actor) {
+  return sequelize.transaction(async (transaction) => {
+    const job = await findById(jobId, { transaction, lock: true, withLogs: true })
+    if (!job) throw ApiError.notFound("Job not found")
+    if (job.status !== "in_progress") {
+      throw ApiError.conflict("Only in-progress jobs can have their stage sequence changed")
+    }
+
+    const sequence = [...(job.stageSequence ?? [])].sort((a, b) => a.orderNo - b.orderNo)
+    const currentIndex = sequence.findIndex(
+      (row) => Number(row.stageId) === Number(job.currentStageId)
+    )
+    if (currentIndex === -1) throw ApiError.unprocessable("This job has no current stage")
+
+    // Everything up to and including the current stage is history: it must stay
+    // exactly where it is. Only the stages still ahead may be changed.
+    const locked = sequence.slice(0, currentIndex + 1).map((row) => Number(row.stageId))
+    const requested = payload.stageIds.map(Number)
+    const keepsLockedPrefix =
+      requested.length >= locked.length &&
+      locked.every((stageId, index) => requested[index] === stageId)
+    if (!keepsLockedPrefix) {
+      throw ApiError.unprocessable("Completed stages and the current stage cannot be changed")
+    }
+
+    const tail = requested.slice(locked.length)
+    if (new Set(tail).size !== tail.length) {
+      throw ApiError.unprocessable("Each stage can appear only once in a job")
+    }
+    if (tail.some((stageId) => locked.includes(stageId))) {
+      throw ApiError.unprocessable("A stage cannot be repeated in the sequence")
+    }
+    if (tail.length > 0) {
+      const found = await ProcessStage.findAll({ where: { id: tail }, transaction })
+      if (found.length !== tail.length) {
+        throw ApiError.unprocessable("One or more selected stages do not exist")
+      }
+      const inactive = found.find((stage) => !stage.isActive)
+      if (inactive) throw ApiError.unprocessable(`Stage ${inactive.name} is inactive`)
+    }
+
+    const before = sequence.map((row) => Number(row.stageId))
+    await JobStage.destroy({ where: { jobId: job.id }, transaction })
+    await JobStage.bulkCreate(
+      requested.map((stageId, index) => ({
+        jobId: job.id,
+        stageId,
+        orderNo: index + 1,
+      })),
+      { transaction }
+    )
+
+    await auditService.record({
+      userId: actor.id,
+      action: "stage_sequence_update",
+      entity: "job",
+      entityId: job.id,
+      oldValue: { stageIds: before },
+      newValue: { stageIds: requested, reason: payload.reason },
+      transaction,
+    })
+
+    return findById(job.id, { transaction, withLogs: true })
+  })
 }
 
 module.exports = {
@@ -380,5 +504,6 @@ module.exports = {
   create,
   actOnCurrentStage,
   update,
+  updateStageSequence,
   listForFilterOptions,
 }

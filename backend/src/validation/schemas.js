@@ -84,6 +84,7 @@ const jobCreate = z.object({
   dieTypeId: id,
   plantId: id,
   materialBatchId: id,
+  stageIds: z.array(id).min(1).optional(),
   notes: z.string().trim().max(2000).optional().nullable(),
 })
 
@@ -96,6 +97,11 @@ const jobAction = z.object({
 const jobUpdate = z.object({
   jobNo: z.string().trim().min(1).max(80).optional(),
   notes: z.string().trim().max(2000).optional().nullable(),
+})
+
+const jobStagesUpdate = z.object({
+  stageIds: z.array(id).min(1),
+  reason: z.string().trim().min(3, "Give a reason for the change").max(500),
 })
 
 const importedDieCreate = z.object({
@@ -124,5 +130,6 @@ module.exports = {
   jobCreate,
   jobAction,
   jobUpdate,
+  jobStagesUpdate,
   importedDieCreate,
 }

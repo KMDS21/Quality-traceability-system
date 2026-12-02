@@ -9,8 +9,14 @@ async function byJobNo(jobNo) {
   const job = await jobService.findByJobNo(jobNo.trim(), { withLogs: true })
   if (!job) throw ApiError.notFound(`No job found with number ${jobNo}`)
 
+  const order = new Map(
+    (job.stageSequence ?? []).map((item) => [Number(item.stageId), item.orderNo])
+  )
   const logs = [...job.logs].sort(
-    (a, b) => (a.stage?.orderNo || 0) - (b.stage?.orderNo || 0) || a.attemptNo - b.attemptNo
+    (a, b) =>
+      (order.get(Number(a.stageId)) ?? a.stage?.orderNo ?? 0) -
+        (order.get(Number(b.stageId)) ?? b.stage?.orderNo ?? 0) ||
+      a.attemptNo - b.attemptNo
   )
   const failure = logs.find((log) => log.result === "fail") || null
 
