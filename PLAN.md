@@ -31,7 +31,7 @@ dtqs/
 │   │   ├── services/            # business rules, transactions and queries
 │   │   ├── models/              # Sequelize models and associations
 │   │   ├── migrations/
-│   │   ├── seeders/             # stages, reasons, demo data
+│   │   ├── seeders/             # users, stages, fail reasons
 │   │   ├── middleware/          # auth, role check, validate, errors
 │   │   ├── validation/          # Zod schemas
 │   │   ├── domain/              # pure rules (stage order, failure rate)
