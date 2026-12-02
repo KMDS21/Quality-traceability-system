@@ -56,7 +56,7 @@ export interface ResourceField {
   createOnly?: boolean
   defaultValue?: string
   options?: { value: string; label: string }[]
-  optionsFrom?: "suppliers" | "plants" | "workstations"
+  optionsFrom?: "suppliers" | "plants" | "workstations" | "dieTypes"
   creatableFrom?: "workstations"
   placeholder?: string
 }
@@ -156,7 +156,9 @@ export function ResourcePage({ config }: { config: ResourceConfig }) {
           ? (await resourcesApi.suppliers()).data
           : source === "plants"
             ? (await resourcesApi.plants()).data
-            : (await resourcesApi.workstations()).data
+            : source === "dieTypes"
+              ? (await resourcesApi.dieTypes()).data
+              : (await resourcesApi.workstations()).data
       setOptions((current) => ({
         ...current,
         [field.name]: items.map((item) => ({

@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from "react"
+import type { FormEvent } from "react"
 import { Link } from "react-router-dom"
-import { resourcesApi } from "@/api/endpoints"
+import { importedDiesApi, resourcesApi } from "@/api/endpoints"
 import { apiError } from "@/api/client"
-import type { ImportedDie, ListMeta } from "@/api/types"
+import type { DieType, ImportedDie, ListMeta, Plant, Supplier } from "@/api/types"
 import { useAuth } from "@/context/AuthContext"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
@@ -34,8 +35,10 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { Textarea } from "@/components/ui/textarea"
 import { formatDate } from "@/lib/format"
-import { Eye, Package, Search, Settings2 } from "lucide-react"
+import { Eye, Package, Plus, Search, Settings2 } from "lucide-react"
+import { toast } from "sonner"
 
 const STATUS_LABELS: Record<string, string> = {
   in_stock: "In stock",
@@ -72,6 +75,30 @@ function Definition({ label, value }: { label: string; value: string }) {
   )
 }
 
+type ImportedDieForm = {
+  refNo: string
+  dieTypeId: string
+  supplierId: string
+  plantId: string
+  receiveDate: string
+  rackNumber: string
+  quantity: string
+  status: string
+  remarks: string
+}
+
+const EMPTY_FORM: ImportedDieForm = {
+  refNo: "",
+  dieTypeId: "",
+  supplierId: "",
+  plantId: "",
+  receiveDate: "",
+  rackNumber: "",
+  quantity: "",
+  status: "in_stock",
+  remarks: "",
+}
+
 export function ImportedDiesPage() {
   const { user } = useAuth()
   const [rows, setRows] = useState<ImportedDie[]>([])
@@ -83,6 +110,14 @@ export function ImportedDiesPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [selected, setSelected] = useState<ImportedDie | null>(null)
+  const [reloadKey, setReloadKey] = useState(0)
+
+  const [suppliers, setSuppliers] = useState<Supplier[]>([])
+  const [plants, setPlants] = useState<Plant[]>([])
+  const [dieTypes, setDieTypes] = useState<DieType[]>([])
+  const [open, setOpen] = useState(false)
+  const [form, setForm] = useState<ImportedDieForm>(EMPTY_FORM)
+  const [saving, setSaving] = useState(false)
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -91,6 +126,21 @@ export function ImportedDiesPage() {
     }, 300)
     return () => window.clearTimeout(timer)
   }, [searchInput])
+
+  useEffect(() => {
+    resourcesApi
+      .suppliers()
+      .then((result) => setSuppliers(result.data))
+      .catch(() => setSuppliers([]))
+    resourcesApi
+      .plants()
+      .then((result) => setPlants(result.data))
+      .catch(() => setPlants([]))
+    resourcesApi
+      .dieTypes()
+      .then((result) => setDieTypes(result.data))
+      .catch(() => setDieTypes([]))
+  }, [])
 
   useEffect(() => {
     let active = true
@@ -116,7 +166,7 @@ export function ImportedDiesPage() {
     return () => {
       active = false
     }
-  }, [page, limit, search])
+  }, [page, limit, search, reloadKey])
 
   const total = meta?.total ?? rows.length
   const totalQuantity = useMemo(
@@ -128,6 +178,47 @@ export function ImportedDiesPage() {
     rows.forEach((row) => counts.set(row.status, (counts.get(row.status) ?? 0) + 1))
     return [...counts.entries()]
   }, [rows])
+
+  const openCreate = () => {
+    setForm(EMPTY_FORM)
+    setOpen(true)
+  }
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault()
+    if (!form.refNo.trim()) {
+      toast.error("Reference number is required")
+      return
+    }
+    if (!form.dieTypeId) {
+      toast.error("Die type is required")
+      return
+    }
+
+    setSaving(true)
+    try {
+      await importedDiesApi.create({
+        refNo: form.refNo.trim(),
+        dieTypeId: Number(form.dieTypeId),
+        supplierId: form.supplierId ? Number(form.supplierId) : undefined,
+        plantId: form.plantId ? Number(form.plantId) : undefined,
+        receiveDate: form.receiveDate || undefined,
+        rackNumber: form.rackNumber.trim() || undefined,
+        quantity: form.quantity ? Number(form.quantity) : undefined,
+        status: form.status || "in_stock",
+        remarks: form.remarks.trim() || undefined,
+      })
+      toast.success("Imported die added")
+      setOpen(false)
+      setForm(EMPTY_FORM)
+      setPage(1)
+      setReloadKey((key) => key + 1)
+    } catch (caught) {
+      toast.error(apiError(caught))
+    } finally {
+      setSaving(false)
+    }
+  }
 
   return (
     <div className="space-y-6">
@@ -142,14 +233,20 @@ export function ImportedDiesPage() {
             production analytics.
           </p>
         </div>
-        {user?.role === "admin" && (
-          <Button variant="outline" asChild>
-            <Link to="/admin/imported-dies">
-              <Settings2 className="mr-2 size-4" />
-              Manage dies
-            </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button onClick={openCreate}>
+            <Plus className="mr-2 size-4" />
+            Add imported die
           </Button>
-        )}
+          {user?.role === "admin" && (
+            <Button variant="outline" asChild>
+              <Link to="/admin/imported-dies">
+                <Settings2 className="mr-2 size-4" />
+                Manage dies
+              </Link>
+            </Button>
+          )}
+        </div>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-3">
@@ -197,7 +294,7 @@ export function ImportedDiesPage() {
             <Input
               value={searchInput}
               onChange={(event) => setSearchInput(event.target.value)}
-              placeholder="Search reference, die type or source"
+              placeholder="Search reference, die type, supplier or rack"
               className="pl-9"
             />
           </div>
@@ -237,9 +334,7 @@ export function ImportedDiesPage() {
                 {search ? "No dies match your search." : "No imported dies recorded yet."}
               </p>
               <p className="text-xs text-muted-foreground">
-                {user?.role === "admin"
-                  ? "Add them from Manage dies."
-                  : "An administrator can add imported dies."}
+                Use the Add imported die button to record one.
               </p>
             </div>
           ) : (
@@ -249,11 +344,13 @@ export function ImportedDiesPage() {
                   <TableRow>
                     <TableHead>Reference</TableHead>
                     <TableHead>Die type</TableHead>
-                    <TableHead className="hidden md:table-cell">Source</TableHead>
+                    <TableHead className="hidden md:table-cell">Supplier</TableHead>
+                    <TableHead className="hidden md:table-cell">Plant</TableHead>
+                    <TableHead className="hidden lg:table-cell">Rack no</TableHead>
                     <TableHead className="text-right">Quantity</TableHead>
                     <TableHead>Status</TableHead>
-                    <TableHead className="hidden sm:table-cell">Imported</TableHead>
-                    <TableHead className="hidden lg:table-cell">Remarks</TableHead>
+                    <TableHead className="hidden sm:table-cell">Received</TableHead>
+                    <TableHead className="hidden xl:table-cell">Remarks</TableHead>
                     <TableHead className="text-right">Details</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -261,8 +358,12 @@ export function ImportedDiesPage() {
                   {rows.map((row) => (
                     <TableRow key={row.id}>
                       <TableCell className="font-medium">{row.refNo}</TableCell>
-                      <TableCell>{row.dieType}</TableCell>
-                      <TableCell className="hidden md:table-cell">{row.source ?? "—"}</TableCell>
+                      <TableCell>{row.dieType?.name ?? "—"}</TableCell>
+                      <TableCell className="hidden md:table-cell">
+                        {row.supplier?.name ?? "—"}
+                      </TableCell>
+                      <TableCell className="hidden md:table-cell">{row.plant?.name ?? "—"}</TableCell>
+                      <TableCell className="hidden lg:table-cell">{row.rackNumber ?? "—"}</TableCell>
                       <TableCell className="text-right">{row.quantity ?? "—"}</TableCell>
                       <TableCell>
                         <Badge
@@ -273,9 +374,9 @@ export function ImportedDiesPage() {
                         </Badge>
                       </TableCell>
                       <TableCell className="hidden text-sm text-muted-foreground sm:table-cell">
-                        {formatDate(row.importDate)}
+                        {formatDate(row.receiveDate)}
                       </TableCell>
-                      <TableCell className="hidden max-w-56 truncate text-sm text-muted-foreground lg:table-cell">
+                      <TableCell className="hidden max-w-56 truncate text-sm text-muted-foreground xl:table-cell">
                         {row.remarks ?? "—"}
                       </TableCell>
                       <TableCell className="text-right">
@@ -317,6 +418,147 @@ export function ImportedDiesPage() {
         </CardContent>
       </Card>
 
+      <Dialog open={open} onOpenChange={(value) => !value && !saving && setOpen(false)}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Add imported die</DialogTitle>
+            <DialogDescription>
+              Record a die bought in finished form with its supplier, plant and location.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={submit} className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="refNo">Reference number</Label>
+              <Input
+                id="refNo"
+                value={form.refNo}
+                onChange={(event) => setForm({ ...form, refNo: event.target.value })}
+                placeholder="e.g. IMP-001"
+              />
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-2">
+                <Label htmlFor="dieTypeId">Die type</Label>
+                <Select
+                  value={form.dieTypeId}
+                  onValueChange={(value) => setForm({ ...form, dieTypeId: value })}
+                >
+                  <SelectTrigger id="dieTypeId">
+                    <SelectValue placeholder="Select die type" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {dieTypes.map((dieType) => (
+                      <SelectItem key={dieType.id} value={String(dieType.id)}>
+                        {dieType.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="supplierId">Supplier</Label>
+                <Select
+                  value={form.supplierId}
+                  onValueChange={(value) => setForm({ ...form, supplierId: value })}
+                >
+                  <SelectTrigger id="supplierId">
+                    <SelectValue placeholder="Select supplier" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {suppliers.map((supplier) => (
+                      <SelectItem key={supplier.id} value={String(supplier.id)}>
+                        {supplier.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="plantId">Plant</Label>
+                <Select
+                  value={form.plantId}
+                  onValueChange={(value) => setForm({ ...form, plantId: value })}
+                >
+                  <SelectTrigger id="plantId">
+                    <SelectValue placeholder="Select plant" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {plants.map((plant) => (
+                      <SelectItem key={plant.id} value={String(plant.id)}>
+                        {plant.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="receiveDate">Receive date</Label>
+                <Input
+                  id="receiveDate"
+                  type="date"
+                  value={form.receiveDate}
+                  onChange={(event) => setForm({ ...form, receiveDate: event.target.value })}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="rackNumber">Rack number</Label>
+                <Input
+                  id="rackNumber"
+                  value={form.rackNumber}
+                  onChange={(event) => setForm({ ...form, rackNumber: event.target.value })}
+                  placeholder="e.g. R-12"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="quantity">Quantity</Label>
+                <Input
+                  id="quantity"
+                  type="number"
+                  value={form.quantity}
+                  onChange={(event) => setForm({ ...form, quantity: event.target.value })}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="status">Status</Label>
+                <Select
+                  value={form.status}
+                  onValueChange={(value) => setForm({ ...form, status: value })}
+                >
+                  <SelectTrigger id="status">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="in_stock">In stock</SelectItem>
+                    <SelectItem value="out_stock">Out of stock</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="remarks">Remarks</Label>
+              <Textarea
+                id="remarks"
+                value={form.remarks}
+                onChange={(event) => setForm({ ...form, remarks: event.target.value })}
+              />
+            </div>
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setOpen(false)}
+                disabled={saving}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" disabled={saving}>
+                {saving ? "Saving..." : "Add die"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
       <Dialog open={selected !== null} onOpenChange={(open) => !open && setSelected(null)}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
@@ -333,10 +575,12 @@ export function ImportedDiesPage() {
 
           {selected && (
             <div className="grid gap-4 sm:grid-cols-2">
-              <Definition label="Die type" value={selected.dieType} />
-              <Definition label="Source / vendor" value={selected.source ?? "—"} />
+              <Definition label="Die type" value={selected.dieType?.name ?? "—"} />
+              <Definition label="Supplier" value={selected.supplier?.name ?? "—"} />
+              <Definition label="Plant" value={selected.plant?.name ?? "—"} />
+              <Definition label="Rack number" value={selected.rackNumber ?? "—"} />
               <Definition label="Quantity" value={selected.quantity?.toString() ?? "—"} />
-              <Definition label="Import date" value={formatDate(selected.importDate)} />
+              <Definition label="Receive date" value={formatDate(selected.receiveDate)} />
               <Definition label="Status" value={statusLabel(selected.status)} />
               <Definition label="Reference" value={selected.refNo} />
               <div className="sm:col-span-2">

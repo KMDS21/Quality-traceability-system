@@ -58,6 +58,10 @@ JobStageLog.belongsTo(FailReason, { foreignKey: "failReasonId", as: "failReason"
 User.hasMany(AuditLog, { foreignKey: "userId", as: "auditLogs" })
 AuditLog.belongsTo(User, { foreignKey: "userId", as: "user" })
 
+ImportedDie.belongsTo(Supplier, { foreignKey: "supplierId", as: "supplier" })
+ImportedDie.belongsTo(Plant, { foreignKey: "plantId", as: "plant" })
+ImportedDie.belongsTo(DieType, { foreignKey: "dieTypeId", as: "dieType" })
+
 module.exports = {
   sequelize,
   User,

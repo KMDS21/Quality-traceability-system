@@ -211,9 +211,14 @@ export interface TraceSupplier {
 export interface ImportedDie {
   id: number
   refNo: string
-  dieType: string
-  source?: string | null
-  importDate?: string | null
+  dieTypeId?: number | null
+  dieType?: Pick<DieType, "id" | "name"> | null
+  supplierId?: number | null
+  supplier?: Pick<Supplier, "id" | "name"> | null
+  plantId?: number | null
+  plant?: Pick<Plant, "id" | "name"> | null
+  rackNumber?: string | null
+  receiveDate?: string | null
   quantity?: number | null
   status: string
   remarks?: string | null

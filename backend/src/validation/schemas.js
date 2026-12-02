@@ -105,9 +105,11 @@ const jobStagesUpdate = z.object({
 
 const importedDieCreate = z.object({
   refNo: z.string().trim().min(1).max(80),
-  dieType: z.string().trim().min(2).max(160),
-  source: z.string().trim().max(200).optional().nullable(),
-  importDate: z.string().trim().optional().nullable(),
+  dieTypeId: optionalId,
+  supplierId: optionalId,
+  plantId: optionalId,
+  rackNumber: z.string().trim().max(120).optional().nullable(),
+  receiveDate: z.string().trim().optional().nullable(),
   quantity: z.coerce.number().int().nonnegative().optional().nullable(),
   status: z.string().trim().max(40).optional(),
   remarks: z.string().trim().max(2000).optional().nullable(),

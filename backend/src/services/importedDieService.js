@@ -1,24 +1,34 @@
 const { Op } = require("sequelize")
-const { ImportedDie } = require("../models")
+const { ImportedDie, Supplier, Plant, DieType } = require("../models")
 const ApiError = require("../utils/ApiError")
 const auditService = require("./auditService")
+
+const include = [
+  { model: DieType, as: "dieType", attributes: ["id", "name"] },
+  { model: Supplier, as: "supplier", attributes: ["id", "name"] },
+  { model: Plant, as: "plant", attributes: ["id", "name"] },
+]
 
 async function list({ search, status, limit, offset }) {
   const where = {}
   if (search) {
     where[Op.or] = [
       { refNo: { [Op.iLike]: `%${search}%` } },
-      { dieType: { [Op.iLike]: `%${search}%` } },
-      { source: { [Op.iLike]: `%${search}%` } },
+      { rackNumber: { [Op.iLike]: `%${search}%` } },
+      { "$dieType.name$": { [Op.iLike]: `%${search}%` } },
+      { "$supplier.name$": { [Op.iLike]: `%${search}%` } },
+      { "$plant.name$": { [Op.iLike]: `%${search}%` } },
     ]
   }
   if (status) where.status = status
 
   return ImportedDie.findAndCountAll({
     where,
+    include: include.map((entry) => ({ ...entry, required: false })),
     limit,
     offset,
     order: [["createdAt", "DESC"]],
+    distinct: true,
   })
 }
 
@@ -31,7 +41,7 @@ async function create(payload, actor) {
     entityId: record.id,
     newValue: record,
   })
-  return record
+  return ImportedDie.findByPk(record.id, { include })
 }
 
 async function update(id, payload, actor) {
@@ -47,7 +57,7 @@ async function update(id, payload, actor) {
     oldValue: before,
     newValue: record,
   })
-  return record
+  return ImportedDie.findByPk(record.id, { include })
 }
 
 async function remove(id, actor) {
