@@ -23,7 +23,7 @@ npm run dev          # nodemon on PORT (default 4000)
 npm start            # production start
 npm test             # Jest unit tests (no database required)
 npm run db:migrate   # apply migrations
-npm run db:seed      # seed demo data
+npm run db:seed      # seed users, stages and fail reasons
 npm run db:setup     # migrate + seed
 npm run db:reset     # roll back, migrate and seed again
 ```
@@ -43,8 +43,13 @@ CLIENT_URL=http://localhost:5173
 
 | Role | Email | Password |
 |---|---|---|
-| Admin | admin@dtqs.local | Admin@12345 |
-| Manager | manager@dtqs.local | Manager@12345 |
+| Admin | admin@dtqs.com | admin@123 |
+| Manager | manager@dtqs.com | manager@123 |
+
+The seeder creates only these accounts, the five process stages and the five
+fail reasons, so a fresh database can accept jobs straight away. Suppliers,
+plants, die types, batches, imported dies and jobs start empty and are added
+through the admin screens. Change the passwords after the first sign-in.
 
 ## API
 
