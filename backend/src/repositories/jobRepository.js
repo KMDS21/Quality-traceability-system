@@ -39,7 +39,11 @@ const logIncludes = [
 function findById(id, options = {}) {
   const include = options.withLogs ? [...summaryIncludes, ...logIncludes] : summaryIncludes
   const query = { include, transaction: options.transaction }
-  if (options.lock && options.transaction) query.lock = options.transaction.LOCK.UPDATE
+  // Postgres rejects FOR UPDATE on the nullable side of an outer join, and the
+  // summary includes are LEFT JOINs. Scope the row lock to the jobs table.
+  if (options.lock && options.transaction) {
+    query.lock = { level: options.transaction.LOCK.UPDATE, of: Job }
+  }
   return Job.findByPk(id, query)
 }
 
