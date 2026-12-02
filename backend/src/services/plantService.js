@@ -1,13 +1,23 @@
+const { Op } = require("sequelize")
+const { Plant } = require("../models")
 const ApiError = require("../utils/ApiError")
-const plantRepository = require("../repositories/plantRepository")
 const auditService = require("./auditService")
 
-async function list(query) {
-  return plantRepository.list(query)
+async function list({ search, isActive, limit, offset }) {
+  const where = {}
+  if (search) where.name = { [Op.iLike]: `%${search}%` }
+  if (typeof isActive === "boolean") where.isActive = isActive
+
+  return Plant.findAndCountAll({
+    where,
+    limit,
+    offset,
+    order: [["name", "ASC"]],
+  })
 }
 
 async function create(payload, actor) {
-  const plant = await plantRepository.create(payload)
+  const plant = await Plant.create(payload)
   await auditService.record({
     userId: actor.id,
     action: "create",
@@ -19,10 +29,10 @@ async function create(payload, actor) {
 }
 
 async function update(id, payload, actor) {
-  const plant = await plantRepository.findById(id)
+  const plant = await Plant.findByPk(id)
   if (!plant) throw ApiError.notFound("Plant not found")
   const before = plant.toJSON()
-  await plantRepository.update(plant, payload)
+  await plant.update(payload)
   await auditService.record({
     userId: actor.id,
     action: "update",

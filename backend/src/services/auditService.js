@@ -1,4 +1,4 @@
-const auditRepository = require("../repositories/auditRepository")
+const { AuditLog, User } = require("../models")
 
 function clean(value) {
   if (!value) return value
@@ -12,7 +12,7 @@ function clean(value) {
 }
 
 async function record({ userId, action, entity, entityId, oldValue, newValue, transaction }) {
-  return auditRepository.create(
+  return AuditLog.create(
     {
       userId: userId || null,
       action,
@@ -25,8 +25,19 @@ async function record({ userId, action, entity, entityId, oldValue, newValue, tr
   )
 }
 
-async function list(query) {
-  return auditRepository.list(query)
+async function list({ entity, entityId, userId, limit, offset }) {
+  const where = {}
+  if (entity) where.entity = entity
+  if (entityId) where.entityId = entityId
+  if (userId) where.userId = userId
+
+  return AuditLog.findAndCountAll({
+    where,
+    include: [{ model: User, as: "user", attributes: ["id", "name", "email"] }],
+    limit,
+    offset,
+    order: [["createdAt", "DESC"]],
+  })
 }
 
 module.exports = { record, list }

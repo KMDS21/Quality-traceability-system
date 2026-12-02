@@ -1,51 +1,163 @@
+const { Op } = require("sequelize")
 const sequelize = require("../config/database")
-const ApiError = require("../utils/ApiError")
-const jobRepository = require("../repositories/jobRepository")
-const batchRepository = require("../repositories/batchRepository")
-const dieTypeRepository = require("../repositories/dieTypeRepository")
-const plantRepository = require("../repositories/plantRepository")
-const stageRepository = require("../repositories/stageRepository")
-const failReasonRepository = require("../repositories/failReasonRepository")
-const stageLogRepository = require("../repositories/stageLogRepository")
-const auditService = require("./auditService")
 const {
-  nextStageAfter,
-  assertStageActionAllowed,
-} = require("../domain/jobRules")
+  Job,
+  MaterialBatch,
+  Supplier,
+  Plant,
+  DieType,
+  ProcessStage,
+  User,
+  JobStageLog,
+  FailReason,
+} = require("../models")
+const ApiError = require("../utils/ApiError")
+const auditService = require("./auditService")
+const { nextStageAfter, assertStageActionAllowed } = require("../domain/jobRules")
 
-async function list(filters, pagination) {
-  const { rows, count } = await jobRepository.list(filters, pagination)
+const summaryIncludes = [
+  { model: DieType, as: "dieType", attributes: ["id", "name"] },
+  { model: Plant, as: "plant", attributes: ["id", "name"] },
+  {
+    model: MaterialBatch,
+    as: "batch",
+    attributes: ["id", "batchNo", "materialType", "status"],
+    include: [{ model: Supplier, as: "supplier", attributes: ["id", "name"] }],
+  },
+  { model: ProcessStage, as: "currentStage", attributes: ["id", "name", "orderNo"] },
+  { model: User, as: "creator", attributes: ["id", "name"] },
+]
+
+const logIncludes = [
+  {
+    model: JobStageLog,
+    as: "logs",
+    include: [
+      { model: ProcessStage, as: "stage", attributes: ["id", "name", "orderNo"] },
+      { model: User, as: "performer", attributes: ["id", "name"] },
+      { model: FailReason, as: "failReason", attributes: ["id", "name"] },
+    ],
+  },
+]
+
+function findById(id, options = {}) {
+  const include = options.withLogs ? [...summaryIncludes, ...logIncludes] : summaryIncludes
+  const query = { include, transaction: options.transaction }
+  // Postgres rejects FOR UPDATE on the nullable side of an outer join, and the
+  // summary includes are LEFT JOINs. Scope the row lock to the jobs table.
+  if (options.lock && options.transaction) {
+    query.lock = { level: options.transaction.LOCK.UPDATE, of: Job }
+  }
+  return Job.findByPk(id, query)
+}
+
+function findByJobNo(jobNo, options = {}) {
+  const include = options.withLogs ? [...summaryIncludes, ...logIncludes] : summaryIncludes
+  return Job.findOne({
+    where: { jobNo },
+    include,
+    transaction: options.transaction,
+    order: options.withLogs
+      ? [[{ model: JobStageLog, as: "logs" }, "completedAt", "ASC"]]
+      : undefined,
+  })
+}
+
+async function list(filters, { limit, offset }) {
+  const where = {}
+  if (filters.status) where.status = filters.status
+  if (filters.plantId) where.plantId = filters.plantId
+  if (filters.dieTypeId) where.dieTypeId = filters.dieTypeId
+  if (filters.batchId) where.materialBatchId = filters.batchId
+  if (filters.search) where.jobNo = { [Op.iLike]: `%${filters.search}%` }
+  if (filters.from || filters.to) {
+    where.createdAt = {}
+    if (filters.from) where.createdAt[Op.gte] = new Date(filters.from)
+    if (filters.to) where.createdAt[Op.lte] = new Date(filters.to)
+  }
+
+  const include = summaryIncludes.map((item) => ({ ...item }))
+  if (filters.supplierId) {
+    const batch = include.find((item) => item.as === "batch")
+    batch.required = true
+    batch.where = {}
+    const supplier = batch.include.find((item) => item.as === "supplier")
+    supplier.where = { id: filters.supplierId }
+    supplier.required = true
+  }
+
+  const { rows, count } = await Job.findAndCountAll({
+    where,
+    include,
+    limit,
+    offset,
+    distinct: true,
+    order: [["createdAt", "DESC"]],
+  })
   return { jobs: rows, total: count }
 }
 
+async function listByBatch(batchId, { withLogs = false } = {}) {
+  return Job.findAll({
+    where: { materialBatchId: batchId },
+    include: withLogs ? [...summaryIncludes, ...logIncludes] : summaryIncludes,
+    order: [["createdAt", "DESC"]],
+  })
+}
+
+async function countByStatus() {
+  const rows = await Job.findAll({
+    attributes: ["status", [Job.sequelize.fn("COUNT", Job.sequelize.col("id")), "count"]],
+    group: ["status"],
+    raw: true,
+  })
+  return rows.reduce((acc, row) => {
+    acc[row.status] = Number(row.count)
+    return acc
+  }, {})
+}
+
+async function recentFailures(limit) {
+  return Job.findAll({
+    where: { status: "failed" },
+    include: summaryIncludes,
+    order: [["finishedAt", "DESC"]],
+    limit,
+  })
+}
+
 async function get(id) {
-  const job = await jobRepository.findById(id, { withLogs: true })
+  const job = await findById(id, { withLogs: true })
   if (!job) throw ApiError.notFound("Job not found")
   return job
 }
 
 async function create(payload, actor) {
   return sequelize.transaction(async (transaction) => {
-    const batch = await batchRepository.findById(payload.materialBatchId, { transaction })
+    const batch = await MaterialBatch.findByPk(payload.materialBatchId, { transaction })
     if (!batch) throw ApiError.unprocessable("Material batch does not exist")
     if (batch.status !== "active") {
       throw ApiError.unprocessable(`Batch ${batch.batchNo} is ${batch.status}`)
     }
 
-    const dieType = await dieTypeRepository.findById(payload.dieTypeId, { transaction })
+    const dieType = await DieType.findByPk(payload.dieTypeId, { transaction })
     if (!dieType || !dieType.isActive) throw ApiError.unprocessable("Die type is not available")
 
-    const plant = await plantRepository.findById(payload.plantId, { transaction })
+    const plant = await Plant.findByPk(payload.plantId, { transaction })
     if (!plant || !plant.isActive) throw ApiError.unprocessable("Plant is not available")
 
-    const stages = await stageRepository.list()
+    const stages = await ProcessStage.findAll({
+      where: { isActive: true },
+      order: [["orderNo", "ASC"]],
+      transaction,
+    })
     if (stages.length === 0) throw ApiError.unprocessable("No process stages are configured")
 
     const jobNo = String(payload.jobNo).trim()
-    const duplicate = await jobRepository.findByJobNo(jobNo, { transaction })
+    const duplicate = await Job.findOne({ where: { jobNo }, transaction })
     if (duplicate) throw ApiError.conflict(`Job number ${jobNo} already exists`)
 
-    const job = await jobRepository.create(
+    const job = await Job.create(
       {
         jobNo,
         dieTypeId: payload.dieTypeId,
@@ -74,13 +186,13 @@ async function create(payload, actor) {
       transaction,
     })
 
-    return jobRepository.findById(job.id, { transaction, withLogs: true })
+    return findById(job.id, { transaction, withLogs: true })
   })
 }
 
 async function actOnCurrentStage(jobId, payload, actor) {
   return sequelize.transaction(async (transaction) => {
-    const job = await jobRepository.findById(jobId, { transaction, lock: true })
+    const job = await findById(jobId, { transaction, lock: true })
     if (!job) throw ApiError.notFound("Job not found")
 
     assertStageActionAllowed({
@@ -90,25 +202,33 @@ async function actOnCurrentStage(jobId, payload, actor) {
       hasCurrentStage: Boolean(job.currentStageId),
     })
 
-    const stages = await stageRepository.list()
+    const stages = await ProcessStage.findAll({
+      where: { isActive: true },
+      order: [["orderNo", "ASC"]],
+      transaction,
+    })
     const current =
       stages.find((stage) => stage.id === job.currentStageId) ||
-      (await stageRepository.findById(job.currentStageId, { transaction }))
+      (await ProcessStage.findByPk(job.currentStageId, { transaction }))
     if (!current) throw ApiError.unprocessable("Current stage no longer exists")
 
     let failReason = null
     if (payload.result === "fail") {
-      failReason = await failReasonRepository.findById(payload.failReasonId, { transaction })
+      failReason = await FailReason.findByPk(payload.failReasonId, { transaction })
       if (!failReason || !failReason.isActive) {
         throw ApiError.unprocessable("Fail reason does not exist or is inactive")
       }
     }
 
-    const attemptNo = (await stageLogRepository.maxAttempt(job.id, current.id, { transaction })) + 1
+    const maxAttempt = await JobStageLog.max("attemptNo", {
+      where: { jobId: job.id, stageId: current.id },
+      transaction,
+    })
+    const attemptNo = (Number.isFinite(maxAttempt) ? maxAttempt : 0) + 1
     const completedAt = new Date()
     const startedAt = job.currentStageStartedAt || job.createdAt || completedAt
 
-    await stageLogRepository.create(
+    await JobStageLog.create(
       {
         jobId: job.id,
         stageId: current.id,
@@ -127,22 +247,19 @@ async function actOnCurrentStage(jobId, payload, actor) {
     let nextStage = null
 
     if (payload.result === "fail") {
-      await jobRepository.update(
-        job,
+      await job.update(
         { status: "failed", finishedAt: completedAt, currentStageStartedAt: null },
         { transaction }
       )
     } else {
       nextStage = nextStageAfter(stages, current.id)
       if (nextStage) {
-        await jobRepository.update(
-          job,
+        await job.update(
           { currentStageId: nextStage.id, currentStageStartedAt: completedAt },
           { transaction }
         )
       } else {
-        await jobRepository.update(
-          job,
+        await job.update(
           { status: "completed", finishedAt: completedAt, currentStageStartedAt: null },
           { transaction }
         )
@@ -166,13 +283,13 @@ async function actOnCurrentStage(jobId, payload, actor) {
       transaction,
     })
 
-    return jobRepository.findById(job.id, { transaction, withLogs: true })
+    return findById(job.id, { transaction, withLogs: true })
   })
 }
 
 async function update(id, payload, actor) {
   return sequelize.transaction(async (transaction) => {
-    const job = await jobRepository.findById(id, { transaction, lock: true })
+    const job = await findById(id, { transaction, lock: true })
     if (!job) throw ApiError.notFound("Job not found")
 
     const before = job.toJSON()
@@ -185,7 +302,7 @@ async function update(id, payload, actor) {
         throw ApiError.forbidden("Only an Admin can correct a job number")
       }
       const nextJobNo = String(payload.jobNo).trim()
-      const duplicate = await jobRepository.findByJobNo(nextJobNo, { transaction })
+      const duplicate = await Job.findOne({ where: { jobNo: nextJobNo }, transaction })
       if (duplicate && duplicate.id !== job.id) {
         throw ApiError.conflict(`Job number ${nextJobNo} already exists`)
       }
@@ -194,7 +311,7 @@ async function update(id, payload, actor) {
 
     if (Object.keys(changes).length === 0) return job
 
-    await jobRepository.update(job, changes, { transaction })
+    await job.update(changes, { transaction })
 
     await auditService.record({
       userId: actor.id,
@@ -206,23 +323,38 @@ async function update(id, payload, actor) {
       transaction,
     })
 
-    return jobRepository.findById(job.id, { transaction, withLogs: true })
+    return findById(job.id, { transaction, withLogs: true })
   })
 }
 
 async function listForFilterOptions() {
   const [batches, dieTypes, plants, stages] = await Promise.all([
-    batchRepository.list({ status: "active", limit: 100, offset: 0 }),
-    dieTypeRepository.list({ isActive: true, limit: 100, offset: 0 }),
-    plantRepository.list({ isActive: true, limit: 100, offset: 0 }),
-    stageRepository.list(),
+    MaterialBatch.findAll({
+      where: { status: "active" },
+      include: [
+        { model: Supplier, as: "supplier", attributes: ["id", "name"] },
+        { model: Plant, as: "plant", attributes: ["id", "name"] },
+      ],
+      order: [["receivedDate", "DESC"], ["id", "DESC"]],
+      limit: 100,
+    }),
+    DieType.findAll({ where: { isActive: true }, order: [["name", "ASC"]], limit: 100 }),
+    Plant.findAll({ where: { isActive: true }, order: [["name", "ASC"]], limit: 100 }),
+    ProcessStage.findAll({ where: { isActive: true }, order: [["orderNo", "ASC"]] }),
   ])
-  return {
-    batches: batches.rows,
-    dieTypes: dieTypes.rows,
-    plants: plants.rows,
-    stages,
-  }
+  return { batches, dieTypes, plants, stages }
 }
 
-module.exports = { list, get, create, actOnCurrentStage, update, listForFilterOptions }
+module.exports = {
+  list,
+  listByBatch,
+  countByStatus,
+  recentFailures,
+  findById,
+  findByJobNo,
+  get,
+  create,
+  actOnCurrentStage,
+  update,
+  listForFilterOptions,
+}

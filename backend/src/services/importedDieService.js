@@ -1,13 +1,29 @@
+const { Op } = require("sequelize")
+const { ImportedDie } = require("../models")
 const ApiError = require("../utils/ApiError")
-const importedDieRepository = require("../repositories/importedDieRepository")
 const auditService = require("./auditService")
 
-async function list(query) {
-  return importedDieRepository.list(query)
+async function list({ search, status, limit, offset }) {
+  const where = {}
+  if (search) {
+    where[Op.or] = [
+      { refNo: { [Op.iLike]: `%${search}%` } },
+      { dieType: { [Op.iLike]: `%${search}%` } },
+      { source: { [Op.iLike]: `%${search}%` } },
+    ]
+  }
+  if (status) where.status = status
+
+  return ImportedDie.findAndCountAll({
+    where,
+    limit,
+    offset,
+    order: [["createdAt", "DESC"]],
+  })
 }
 
 async function create(payload, actor) {
-  const record = await importedDieRepository.create(payload)
+  const record = await ImportedDie.create(payload)
   await auditService.record({
     userId: actor.id,
     action: "create",
@@ -19,10 +35,10 @@ async function create(payload, actor) {
 }
 
 async function update(id, payload, actor) {
-  const record = await importedDieRepository.findById(id)
+  const record = await ImportedDie.findByPk(id)
   if (!record) throw ApiError.notFound("Imported die not found")
   const before = record.toJSON()
-  await importedDieRepository.update(record, payload)
+  await record.update(payload)
   await auditService.record({
     userId: actor.id,
     action: "update",

@@ -1,13 +1,23 @@
+const { Op } = require("sequelize")
+const { DieType } = require("../models")
 const ApiError = require("../utils/ApiError")
-const dieTypeRepository = require("../repositories/dieTypeRepository")
 const auditService = require("./auditService")
 
-async function list(query) {
-  return dieTypeRepository.list(query)
+async function list({ search, isActive, limit, offset }) {
+  const where = {}
+  if (search) where.name = { [Op.iLike]: `%${search}%` }
+  if (typeof isActive === "boolean") where.isActive = isActive
+
+  return DieType.findAndCountAll({
+    where,
+    limit,
+    offset,
+    order: [["name", "ASC"]],
+  })
 }
 
 async function create(payload, actor) {
-  const dieType = await dieTypeRepository.create(payload)
+  const dieType = await DieType.create(payload)
   await auditService.record({
     userId: actor.id,
     action: "create",
@@ -19,10 +29,10 @@ async function create(payload, actor) {
 }
 
 async function update(id, payload, actor) {
-  const dieType = await dieTypeRepository.findById(id)
+  const dieType = await DieType.findByPk(id)
   if (!dieType) throw ApiError.notFound("Die type not found")
   const before = dieType.toJSON()
-  await dieTypeRepository.update(dieType, payload)
+  await dieType.update(payload)
   await auditService.record({
     userId: actor.id,
     action: "update",

@@ -1,12 +1,12 @@
+const { Supplier } = require("../models")
 const ApiError = require("../utils/ApiError")
-const jobRepository = require("../repositories/jobRepository")
-const batchRepository = require("../repositories/batchRepository")
-const supplierRepository = require("../repositories/supplierRepository")
-const reportRepository = require("../repositories/reportRepository")
+const jobService = require("./jobService")
+const batchService = require("./batchService")
+const reportService = require("./reportService")
 const { failureRate } = require("../domain/jobRules")
 
 async function byJobNo(jobNo) {
-  const job = await jobRepository.findByJobNo(jobNo.trim(), { withLogs: true })
+  const job = await jobService.findByJobNo(jobNo.trim(), { withLogs: true })
   if (!job) throw ApiError.notFound(`No job found with number ${jobNo}`)
 
   const logs = [...job.logs].sort(
@@ -24,10 +24,10 @@ async function byJobNo(jobNo) {
 }
 
 async function byBatchNo(batchNo) {
-  const batch = await batchRepository.findByBatchNo(batchNo.trim())
+  const batch = await batchService.findByBatchNo(batchNo.trim())
   if (!batch) throw ApiError.notFound(`No batch found with number ${batchNo}`)
 
-  const jobs = await jobRepository.listByBatch(batch.id)
+  const jobs = await jobService.listByBatch(batch.id)
   const finished = jobs.filter((job) => ["completed", "failed"].includes(job.status))
   const failed = finished.filter((job) => job.status === "failed")
 
@@ -46,11 +46,11 @@ async function byBatchNo(batchNo) {
 }
 
 async function bySupplier(id) {
-  const supplier = await supplierRepository.findById(id)
+  const supplier = await Supplier.findByPk(id)
   if (!supplier) throw ApiError.notFound("Supplier not found")
 
-  const batches = await batchRepository.list({ supplierId: id, limit: 100, offset: 0 })
-  const batchRows = await reportRepository.batchFailure({})
+  const batches = await batchService.list({ supplierId: id, limit: 100, offset: 0 })
+  const batchRows = await reportService.batchFailure({})
   const byBatch = new Map(batchRows.map((row) => [row.id, row]))
 
   const enriched = batches.rows.map((batch) => {
