@@ -1,0 +1,238 @@
+# Project Plan: Die Traceability & Quality Tracking System (DTQS)
+
+**Goal:** Build a web app that traces every failed die back to the supplier raw material batch it came from.
+**Hosting:** Vercel (frontend) + Render (backend and PostgreSQL). No AWS.
+**Companion document:** `SRS.md`
+
+---
+
+## 1. Tech stack
+
+| Layer | Choice |
+|---|---|
+| Frontend | React (Vite), React Router, Tailwind CSS, Recharts, Axios, React Hook Form |
+| Backend | Node.js, Express, Sequelize (migrations), JWT, bcrypt, Joi or Zod validation |
+| Database | PostgreSQL (Render Postgres, or Neon with the API on Render) |
+| File storage (optional) | Cloudinary or Supabase Storage |
+| Testing | Jest and Supertest (API), React Testing Library (key screens) |
+| CI | GitHub Actions (lint and test only) |
+| Deploy | Vercel and Render auto-deploy from GitHub |
+
+---
+
+## 2. Repository structure
+
+```
+dtqs/
+├── backend/
+│   ├── src/
+│   │   ├── config/          # db, env
+│   │   ├── models/          # Sequelize models
+│   │   ├── migrations/
+│   │   ├── seeders/         # stages, reasons, demo data
+│   │   ├── middleware/      # auth, role check, validate, error handler
+│   │   ├── routes/
+│   │   ├── controllers/
+│   │   ├── services/        # stageService, traceService, reportService
+│   │   └── app.js
+│   ├── tests/
+│   └── server.js
+├── frontend/
+│   ├── src/
+│   │   ├── api/             # axios instance and calls
+│   │   ├── components/
+│   │   ├── context/         # auth
+│   │   ├── pages/
+│   │   │   ├── admin/
+│   │   │   └── manager/
+│   │   └── routes/          # protected routes
+│   └── vite.config.js
+├── .github/workflows/ci.yml
+└── README.md
+```
+
+---
+
+## 3. Build phases
+
+### Phase 0: Setup and early deploy (Days 1 to 3)
+- [ ] Create the GitHub repo and folders
+- [ ] Set up the Express app, Sequelize, and database connection
+- [ ] Set up the React app with Tailwind
+- [ ] Deploy a "hello" API to **Render** and a blank app to **Vercel**
+- [ ] Connect them (`VITE_API_URL`, CORS with `CLIENT_URL`)
+- [ ] Add the GitHub Actions workflow (lint and test)
+
+> Deploy on day one so hosting problems show up early, not at the end.
+
+### Phase 1: Foundation (Week 1 to 2)
+- [ ] Models and migrations for users, suppliers, plants, die types, stages, batches
+- [ ] Login, JWT, role middleware (admin/manager)
+- [ ] Seed the first admin user
+- [ ] Admin CRUD: users (managers), suppliers, plants, stages, die types
+- [ ] Admin: raw material batches (unique per supplier)
+- [ ] Frontend: login, layout, protected routes, admin pages
+
+**Done when:** an Admin can log in, add the 3 suppliers, a plant, stages and a batch.
+
+### Phase 2: Production flow (Week 3 to 4)
+- [ ] Jobs and stage log models
+- [ ] Create job (job no., die type, plant, batch)
+- [ ] Stage action endpoint, inside one database **transaction**: validate current stage, save the log, advance or end the job
+- [ ] Fail requires a reason category
+- [ ] Jobs list with filters
+- [ ] Job detail page with the **stage tracker** (large Pass and Fail buttons, confirm dialog, fail reason modal)
+- [ ] Tests for stage rules (cannot skip a stage, cannot mark after fail, cannot edit logs)
+
+**Done when:** a Manager can run one job from Stage 1 to the end, with time and user saved at every step.
+
+### Phase 3: Traceability (Week 5)
+- [ ] Search by job number, batch number and supplier
+- [ ] Trace view: supplier, batch, stage timeline, fail point and reason
+- [ ] Batch view: all jobs from the batch with results
+- [ ] Print or PDF export of a trace
+
+**Done when:** entering any failed job number shows the supplier in one screen.
+
+### Phase 4: Analytics (Week 6)
+- [ ] Failure rate per supplier, per batch, by stage, by reason (always with job counts)
+- [ ] Date, plant and die type filters
+- [ ] Admin and Manager dashboards
+- [ ] Supplier scorecard with monthly trend
+- [ ] CSV or Excel export
+
+**Done when:** report numbers match a hand count on seeded test data.
+
+### Phase 5: Imported dies and audit (Week 7)
+- [ ] Imported dies register (separate table and screens)
+- [ ] Confirm imported dies are excluded from every report
+- [ ] Audit log for all changes, Admin viewer
+- [ ] Admin-only correction of a stage log (audit logged)
+
+### Phase 6: Polish and release (Week 8)
+- [ ] Responsive and phone testing on a real device
+- [ ] Loading, empty and error states
+- [ ] Optional: photo upload on failed stages, QR codes, threshold alerts
+- [ ] Seed realistic demo data
+- [ ] README with screenshots, setup steps and live links
+- [ ] Final security checklist
+
+---
+
+## 4. API outline
+
+| Area | Endpoints |
+|---|---|
+| Auth | `POST /auth/login`, `GET /auth/me`, `PATCH /auth/password` |
+| Users (admin) | `GET/POST /users`, `PATCH /users/:id` |
+| Suppliers (admin) | `GET/POST /suppliers`, `PATCH /suppliers/:id` |
+| Plants (admin) | `GET/POST /plants`, `PATCH /plants/:id` |
+| Stages (admin) | `GET/POST /stages`, `PATCH /stages/:id`, `PATCH /stages/reorder` |
+| Die types (admin) | `GET/POST /die-types`, `PATCH /die-types/:id` |
+| Batches | `GET /batches`, `POST /batches` (admin), `PATCH /batches/:id` (admin), `GET /batches/:id/jobs` |
+| Jobs | `GET /jobs`, `POST /jobs` (manager), `GET /jobs/:id` |
+| Stage action | `POST /jobs/:id/stages/current` with `{ result, failCategoryId, note }` |
+| Trace | `GET /trace/job/:jobNo`, `GET /trace/batch/:batchNo`, `GET /trace/supplier/:id` |
+| Reports | `GET /reports/supplier-failure`, `/batch-failure`, `/stage-failure`, `/reasons` |
+| Imported dies (admin) | `GET/POST /imported-dies`, `PATCH /imported-dies/:id` |
+| Audit (admin) | `GET /audit-logs` |
+
+---
+
+## 5. Core logic to get right
+
+**Stage action (the heart of the system)**, in one transaction:
+1. Load the job and confirm status is In Progress.
+2. Confirm the stage being marked is the job's current stage.
+3. If result is Fail, require a reason category.
+4. Insert the stage log with the user and server timestamps.
+5. If Pass and not last stage, set `current_stage_id` to the next stage.
+6. If Pass and last stage, set status to Completed.
+7. If Fail, set status to Failed.
+8. Write the audit entry.
+
+**Failure rate**
+```
+failure_rate = failed_jobs / (completed_jobs + failed_jobs)
+```
+In-progress jobs are excluded. Show the counts next to the percentage.
+
+**Imported dies:** keep in their own table with no foreign key to jobs or batches, so they cannot leak into analytics.
+
+---
+
+## 6. Deployment guide (Vercel and Render)
+
+### Render (backend)
+1. New **Web Service**, connect the GitHub repo, root directory `backend`.
+2. Build command `npm install`, start command `node server.js`.
+3. Add a Render **PostgreSQL** (or use a Neon URL).
+4. Environment variables:
+   - `DATABASE_URL`
+   - `JWT_SECRET`
+   - `CLIENT_URL` (your Vercel URL)
+   - `NODE_ENV=production`
+5. Run migrations on deploy (for example in the start command or a pre-deploy command).
+6. Add a `/health` endpoint.
+
+### Vercel (frontend)
+1. Import the repo, root directory `frontend`, framework Vite.
+2. Environment variable: `VITE_API_URL` (your Render URL).
+3. Add a rewrite so React Router paths work on refresh (`vercel.json` with a rewrite to `/index.html`).
+
+### Free tier notes
+- The free Render web service **sleeps when idle**, so the first request can be slow. Show a loading message.
+- Free Render Postgres has had a **time limit**. Check current terms, or use Neon for the database.
+- For real factory use, move to a paid plan and turn on database backups.
+
+---
+
+## 7. Testing plan
+
+| Type | What |
+|---|---|
+| Unit | Stage service rules, failure rate calculation |
+| API | Auth, role blocking, job creation, stage action, trace, reports (Supertest) |
+| UI | Login, create job, Pass and Fail flow |
+| Manual | Full run on a phone: batch, job, all stages, fail case, trace, report |
+| Data check | Seed known data and compare report numbers by hand |
+
+---
+
+## 8. Risks and answers
+
+| Risk | Answer |
+|---|---|
+| Unclear business rules (see SRS open issues) | Confirm OI-1 to OI-4 before Phase 2 |
+| Wrong data entry by managers | Confirm dialogs, Admin-only corrections, audit log |
+| Misleading rates on few jobs | Always show job counts, add a minimum sample note |
+| Free hosting limits | Document them, plan a paid upgrade for production |
+| Scope growth | Build Must items first, Could items only after Phase 6 |
+
+---
+
+## 9. Decisions needed before Phase 2
+
+1. Can one die use more than one material batch or supplier? (If yes, add a `job_materials` table.)
+2. On a failed stage, is the die scrapped or can it be reworked?
+3. Are the stages the same for every die type?
+4. What are the fail reason categories?
+
+---
+
+## 10. Showcase checklist (for portfolio and LinkedIn)
+
+- [ ] Live demo links (Vercel frontend, Render API)
+- [ ] Demo logins for Admin and Manager in the README
+- [ ] ER diagram and architecture diagram
+- [ ] Screenshots of the stage tracker, trace view and supplier dashboard
+- [ ] Short write-up of the problem, your solution and what you learned
+- [ ] Seed script that fills realistic demo data in one command
+
+---
+
+## 11. Next steps
+
+1. Confirm the open decisions in section 9.
+2. Draw the ER diagram from the SRS data model.
+3. Start Phase 0: repo, first deploy, CI.
