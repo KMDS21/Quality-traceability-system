@@ -1,0 +1,120 @@
+const { z } = require("zod")
+
+const id = z.coerce.number().int().positive()
+const optionalId = z.coerce.number().int().positive().optional().nullable()
+
+const login = z.object({
+  email: z.string().trim().email(),
+  password: z.string().min(1, "Password is required"),
+})
+
+const changePassword = z.object({
+  currentPassword: z.string().min(1),
+  newPassword: z.string().min(8, "Use at least 8 characters"),
+})
+
+const userCreate = z.object({
+  name: z.string().trim().min(2).max(120),
+  email: z.string().trim().email(),
+  password: z.string().min(8, "Use at least 8 characters"),
+  role: z.enum(["admin", "manager"]).default("manager"),
+})
+
+const userUpdate = z.object({
+  name: z.string().trim().min(2).max(120).optional(),
+  role: z.enum(["admin", "manager"]).optional(),
+  isActive: z.boolean().optional(),
+  password: z.string().min(8, "Use at least 8 characters").optional(),
+})
+
+const supplierCreate = z.object({
+  name: z.string().trim().min(2).max(160),
+  contact: z.string().trim().max(200).optional().nullable(),
+  notes: z.string().trim().max(2000).optional().nullable(),
+  isActive: z.boolean().optional(),
+})
+
+const plantCreate = z.object({
+  name: z.string().trim().min(2).max(160),
+  location: z.string().trim().max(200).optional().nullable(),
+  isActive: z.boolean().optional(),
+})
+
+const batchCreate = z.object({
+  supplierId: id,
+  plantId: id,
+  batchNo: z.string().trim().min(1).max(80),
+  materialType: z.string().trim().min(2).max(120),
+  receivedDate: z.string().trim().optional().nullable(),
+  quantity: z.union([z.number(), z.string()]).optional().nullable(),
+  unit: z.string().trim().max(20).optional().nullable(),
+  status: z.enum(["active", "quarantined", "closed"]).optional(),
+  remarks: z.string().trim().max(2000).optional().nullable(),
+})
+
+const dieTypeCreate = z.object({
+  name: z.string().trim().min(2).max(160),
+  isActive: z.boolean().optional(),
+})
+
+const stageCreate = z.object({
+  name: z.string().trim().min(2).max(160),
+  orderNo: z.coerce.number().int().positive().optional(),
+  isActive: z.boolean().optional(),
+})
+
+const stageReorder = z.object({
+  ids: z.array(id).min(1),
+})
+
+const failReasonCreate = z.object({
+  name: z.string().trim().min(2).max(160),
+  isActive: z.boolean().optional(),
+})
+
+const jobCreate = z.object({
+  jobNo: z.string().trim().min(1).max(80),
+  dieTypeId: id,
+  plantId: id,
+  materialBatchId: id,
+  notes: z.string().trim().max(2000).optional().nullable(),
+})
+
+const jobAction = z.object({
+  result: z.enum(["pass", "fail"]),
+  failReasonId: optionalId,
+  note: z.string().trim().max(2000).optional().nullable(),
+})
+
+const jobUpdate = z.object({
+  jobNo: z.string().trim().min(1).max(80).optional(),
+  notes: z.string().trim().max(2000).optional().nullable(),
+})
+
+const importedDieCreate = z.object({
+  refNo: z.string().trim().min(1).max(80),
+  dieType: z.string().trim().min(2).max(160),
+  source: z.string().trim().max(200).optional().nullable(),
+  importDate: z.string().trim().optional().nullable(),
+  quantity: z.coerce.number().int().nonnegative().optional().nullable(),
+  status: z.string().trim().max(40).optional(),
+  remarks: z.string().trim().max(2000).optional().nullable(),
+})
+
+module.exports = {
+  login,
+  changePassword,
+  userCreate,
+  userUpdate,
+  supplierCreate,
+  plantCreate,
+  batchCreate,
+  dieTypeCreate,
+  stageCreate,
+  stageReorder,
+  failReasonCreate,
+  jobCreate,
+  jobAction,
+  jobUpdate,
+  importedDieCreate,
+}

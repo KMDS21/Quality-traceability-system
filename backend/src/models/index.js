@@ -1,0 +1,64 @@
+const sequelize = require("../config/database")
+
+const User = require("./user")(sequelize)
+const Supplier = require("./supplier")(sequelize)
+const Plant = require("./plant")(sequelize)
+const MaterialBatch = require("./materialBatch")(sequelize)
+const DieType = require("./dieType")(sequelize)
+const ProcessStage = require("./processStage")(sequelize)
+const FailReason = require("./failReason")(sequelize)
+const Job = require("./job")(sequelize)
+const JobStageLog = require("./jobStageLog")(sequelize)
+const ImportedDie = require("./importedDie")(sequelize)
+const AuditLog = require("./auditLog")(sequelize)
+
+Supplier.hasMany(MaterialBatch, { foreignKey: "supplierId", as: "batches" })
+MaterialBatch.belongsTo(Supplier, { foreignKey: "supplierId", as: "supplier" })
+
+Plant.hasMany(MaterialBatch, { foreignKey: "plantId", as: "batches" })
+MaterialBatch.belongsTo(Plant, { foreignKey: "plantId", as: "plant" })
+
+MaterialBatch.hasMany(Job, { foreignKey: "materialBatchId", as: "jobs" })
+Job.belongsTo(MaterialBatch, { foreignKey: "materialBatchId", as: "batch" })
+
+Plant.hasMany(Job, { foreignKey: "plantId", as: "jobs" })
+Job.belongsTo(Plant, { foreignKey: "plantId", as: "plant" })
+
+DieType.hasMany(Job, { foreignKey: "dieTypeId", as: "jobs" })
+Job.belongsTo(DieType, { foreignKey: "dieTypeId", as: "dieType" })
+
+ProcessStage.hasMany(Job, { foreignKey: "currentStageId", as: "currentJobs" })
+Job.belongsTo(ProcessStage, { foreignKey: "currentStageId", as: "currentStage" })
+
+User.hasMany(Job, { foreignKey: "createdBy", as: "jobs" })
+Job.belongsTo(User, { foreignKey: "createdBy", as: "creator" })
+
+Job.hasMany(JobStageLog, { foreignKey: "jobId", as: "logs" })
+JobStageLog.belongsTo(Job, { foreignKey: "jobId", as: "job" })
+
+ProcessStage.hasMany(JobStageLog, { foreignKey: "stageId", as: "logs" })
+JobStageLog.belongsTo(ProcessStage, { foreignKey: "stageId", as: "stage" })
+
+User.hasMany(JobStageLog, { foreignKey: "performedBy", as: "stageActions" })
+JobStageLog.belongsTo(User, { foreignKey: "performedBy", as: "performer" })
+
+FailReason.hasMany(JobStageLog, { foreignKey: "failReasonId", as: "logs" })
+JobStageLog.belongsTo(FailReason, { foreignKey: "failReasonId", as: "failReason" })
+
+User.hasMany(AuditLog, { foreignKey: "userId", as: "auditLogs" })
+AuditLog.belongsTo(User, { foreignKey: "userId", as: "user" })
+
+module.exports = {
+  sequelize,
+  User,
+  Supplier,
+  Plant,
+  MaterialBatch,
+  DieType,
+  ProcessStage,
+  FailReason,
+  Job,
+  JobStageLog,
+  ImportedDie,
+  AuditLog,
+}

@@ -20,17 +20,20 @@ Design phase. The application has not been built yet.
 
 | Layer | Choice |
 |---|---|
-| Frontend | React (Vite), React Router, Tailwind CSS v4, shadcn/ui, Recharts |
-| Backend | Node.js, Express, Sequelize, JWT, bcrypt, Zod |
-| Database | PostgreSQL |
-| Hosting | Vercel (frontend), Render (API and database) |
+| Frontend (presentation tier) | React 19 + TypeScript (Vite), React Router, Tailwind CSS v4, shadcn/ui, Recharts |
+| Backend (application tier) | Node.js, Express, Sequelize, JWT, bcryptjs, Zod |
+| Database (data tier) | PostgreSQL on Neon |
+| Hosting | Vercel (frontend), Render (API) |
 
 ## Repository layout
 
 ```
-backend/    Express API and Sequelize migrations
-frontend/   React application
+backend/    Application tier: routes, controllers, services, repositories, models
+frontend/   Presentation tier (branch: frontend)
 ```
+
+The backend is layered so that controllers only translate HTTP, services own the
+business rules and transactions, and repositories own every database query.
 
 ## Roles
 

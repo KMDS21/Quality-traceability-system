@@ -10,9 +10,9 @@
 
 | Layer | Choice |
 |---|---|
-| Frontend | React (Vite), React Router, Tailwind CSS, Recharts, Axios, React Hook Form |
-| Backend | Node.js, Express, Sequelize (migrations), JWT, bcrypt, Joi or Zod validation |
-| Database | PostgreSQL (Render Postgres, or Neon with the API on Render) |
+| Frontend (presentation tier) | React 19 + TypeScript (Vite), React Router, Tailwind CSS v4, shadcn/ui, Recharts, Axios |
+| Backend (application tier) | Node.js, Express, Zod validation, JWT, bcryptjs, Sequelize migrations |
+| Database (data tier) | PostgreSQL on Neon |
 | File storage (optional) | Cloudinary or Supabase Storage |
 | Testing | Jest and Supertest (API), React Testing Library (key screens) |
 | CI | GitHub Actions (lint and test only) |
@@ -24,32 +24,55 @@
 
 ```
 dtqs/
-├── backend/
+├── backend/                     # APPLICATION TIER
 │   ├── src/
-│   │   ├── config/          # db, env
-│   │   ├── models/          # Sequelize models
+│   │   ├── routes/              # HTTP endpoints, mounted in routes/index.js
+│   │   ├── controllers/         # request/response translation only
+│   │   ├── services/            # business rules and transactions
+│   │   ├── repositories/        # every database query lives here
+│   │   ├── models/              # Sequelize models and associations
 │   │   ├── migrations/
-│   │   ├── seeders/         # stages, reasons, demo data
-│   │   ├── middleware/      # auth, role check, validate, error handler
-│   │   ├── routes/
-│   │   ├── controllers/
-│   │   ├── services/        # stageService, traceService, reportService
-│   │   └── app.js
+│   │   ├── seeders/             # stages, reasons, demo data
+│   │   ├── middleware/          # auth, role check, validate, errors
+│   │   ├── validation/          # Zod schemas
+│   │   ├── domain/              # pure rules (stage order, failure rate)
+│   │   ├── config/              # env and database
+│   │   ├── app.js
+│   │   └── server.js
 │   ├── tests/
-│   └── server.js
-├── frontend/
+│   └── README.md
+├── frontend/                    # PRESENTATION TIER (branch: frontend)
 │   ├── src/
-│   │   ├── api/             # axios instance and calls
-│   │   ├── components/
-│   │   ├── context/         # auth
-│   │   ├── pages/
-│   │   │   ├── admin/
-│   │   │   └── manager/
-│   │   └── routes/          # protected routes
-│   └── vite.config.js
+│   │   ├── api/                 # axios instance and endpoint modules
+│   │   ├── components/          # shared UI, shadcn primitives in components/ui
+│   │   ├── context/             # auth
+│   │   ├── pages/               # admin/ and manager/
+│   │   └── routes/              # protected routes
+│   └── vite.config.ts
 ├── .github/workflows/ci.yml
+├── PLAN.md
+├── SRS.md
 └── README.md
 ```
+
+### 2.1 Three-tier architecture
+
+| Tier | Folder | Owns | Never does |
+|---|---|---|---|
+| Presentation | `frontend/` | Screens, forms, routing, client-side validation, rendering | Talk to the database, hold business rules |
+| Application | `backend/src` | HTTP handling, validation, business rules, transactions, auth | Render HTML, run raw browser logic |
+| Data | Neon PostgreSQL + `models/`, `migrations/` | Tables, foreign keys, unique constraints, indexes | Contain business decisions |
+
+Inside the application tier the call direction is one-way:
+`routes → controllers → services → repositories → models`. Controllers never
+query Sequelize, repositories never decide rules, and services own the
+transaction boundary for the stage action.
+
+### 2.2 Branch strategy
+
+`main` holds the documents and the backend. All presentation work happens on the
+`frontend` branch and is wired to the API at integration time, so neither side
+blocks the other while it is being built.
 
 ---
 
@@ -58,7 +81,7 @@ dtqs/
 ### Phase 0: Setup and early deploy (Days 1 to 3)
 - [ ] Create the GitHub repo and folders
 - [ ] Set up the Express app, Sequelize, and database connection
-- [ ] Set up the React app with Tailwind
+- [ ] Set up the React app with Tailwind and shadcn/ui (preset `bIm50am`, Vite template)
 - [ ] Deploy a "hello" API to **Render** and a blank app to **Vercel**
 - [ ] Connect them (`VITE_API_URL`, CORS with `CLIENT_URL`)
 - [ ] Add the GitHub Actions workflow (lint and test)

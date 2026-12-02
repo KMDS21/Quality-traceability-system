@@ -1,0 +1,19 @@
+const express = require("express")
+
+const router = express.Router()
+
+router.use("/auth", require("./authRoutes"))
+router.use("/users", require("./userRoutes"))
+router.use("/suppliers", require("./supplierRoutes"))
+router.use("/plants", require("./plantRoutes"))
+router.use("/batches", require("./batchRoutes"))
+router.use("/die-types", require("./dieTypeRoutes"))
+router.use("/stages", require("./stageRoutes"))
+router.use("/fail-reasons", require("./failReasonRoutes"))
+router.use("/jobs", require("./jobRoutes"))
+router.use("/trace", require("./traceRoutes"))
+router.use("/reports", require("./reportRoutes"))
+router.use("/imported-dies", require("./importedDieRoutes"))
+router.use("/audit-logs", require("./auditRoutes"))
+
+module.exports = router

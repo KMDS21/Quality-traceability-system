@@ -128,15 +128,34 @@ erDiagram
 
 ```mermaid
 flowchart LR
-    U["Admin / Manager<br/>(browser, phone or desktop)"] -->|HTTPS| FE["React app<br/>(Vercel)"]
-    FE -->|"REST API + JWT"| API["Node / Express API<br/>(Render)"]
-    API --> DB[("PostgreSQL<br/>(Render or Neon)")]
-    API -.->|"optional: photos, certificates"| FS["Cloudinary / Supabase Storage"]
+    subgraph P["Presentation tier<br/>React on Vercel"]
+        UI["Screens and forms<br/>React + TypeScript + shadcn/ui"]
+        CLIENT["Axios API client"]
+        UI --> CLIENT
+    end
 
-    GH["GitHub repository"] -->|auto deploy| FE
-    GH -->|auto deploy| API
+    subgraph A["Application tier<br/>Express on Render"]
+        R["Routes"] --> C["Controllers"]
+        C --> S["Services<br/>rules + transactions"]
+        S --> RP["Repositories"]
+    end
+
+    subgraph D["Data tier<br/>Neon PostgreSQL"]
+        DB[("Tables, keys,<br/>constraints, indexes")]
+    end
+
+    CLIENT -->|"REST + JWT over HTTPS"| R
+    RP --> DB
+    MIG["Migrations + seeders"] --> DB
+
+    GH["GitHub repository"] -->|auto deploy| UI
+    GH -->|auto deploy| A
     GH --> CI["GitHub Actions<br/>lint and test"]
 ```
+
+The application tier is strictly one-way: `routes → controllers → services →
+repositories → models`. A controller never runs a query; a repository never
+decides a business rule.
 
 ---
 
