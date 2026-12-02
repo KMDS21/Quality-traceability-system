@@ -1,14 +1,24 @@
+const { Op } = require("sequelize")
+const { Supplier } = require("../models")
 const ApiError = require("../utils/ApiError")
-const supplierRepository = require("../repositories/supplierRepository")
-const batchRepository = require("../repositories/batchRepository")
 const auditService = require("./auditService")
+const batchService = require("./batchService")
 
-async function list(query) {
-  return supplierRepository.list(query)
+async function list({ search, isActive, limit, offset }) {
+  const where = {}
+  if (search) where.name = { [Op.iLike]: `%${search}%` }
+  if (typeof isActive === "boolean") where.isActive = isActive
+
+  return Supplier.findAndCountAll({
+    where,
+    limit,
+    offset,
+    order: [["name", "ASC"]],
+  })
 }
 
 async function create(payload, actor) {
-  const supplier = await supplierRepository.create(payload)
+  const supplier = await Supplier.create(payload)
   await auditService.record({
     userId: actor.id,
     action: "create",
@@ -20,10 +30,10 @@ async function create(payload, actor) {
 }
 
 async function update(id, payload, actor) {
-  const supplier = await supplierRepository.findById(id)
+  const supplier = await Supplier.findByPk(id)
   if (!supplier) throw ApiError.notFound("Supplier not found")
   const before = supplier.toJSON()
-  await supplierRepository.update(supplier, payload)
+  await supplier.update(payload)
   await auditService.record({
     userId: actor.id,
     action: "update",
@@ -36,9 +46,9 @@ async function update(id, payload, actor) {
 }
 
 async function batches(id, query) {
-  const supplier = await supplierRepository.findById(id)
+  const supplier = await Supplier.findByPk(id)
   if (!supplier) throw ApiError.notFound("Supplier not found")
-  const result = await batchRepository.list({ ...query, supplierId: id })
+  const result = await batchService.list({ ...query, supplierId: id })
   return { supplier, ...result }
 }
 

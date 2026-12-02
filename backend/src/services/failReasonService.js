@@ -1,13 +1,14 @@
+const { FailReason } = require("../models")
 const ApiError = require("../utils/ApiError")
-const failReasonRepository = require("../repositories/failReasonRepository")
 const auditService = require("./auditService")
 
 async function list({ includeInactive = false } = {}) {
-  return failReasonRepository.list({ includeInactive })
+  const where = includeInactive ? {} : { isActive: true }
+  return FailReason.findAll({ where, order: [["name", "ASC"]] })
 }
 
 async function create(payload, actor) {
-  const reason = await failReasonRepository.create(payload)
+  const reason = await FailReason.create(payload)
   await auditService.record({
     userId: actor.id,
     action: "create",
@@ -19,10 +20,10 @@ async function create(payload, actor) {
 }
 
 async function update(id, payload, actor) {
-  const reason = await failReasonRepository.findById(id)
+  const reason = await FailReason.findByPk(id)
   if (!reason) throw ApiError.notFound("Fail reason not found")
   const before = reason.toJSON()
-  await failReasonRepository.update(reason, payload)
+  await reason.update(payload)
   await auditService.record({
     userId: actor.id,
     action: "update",

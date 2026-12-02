@@ -28,12 +28,12 @@ Design phase. The application has not been built yet.
 ## Repository layout
 
 ```
-backend/    Application tier: routes, controllers, services, repositories, models
+backend/    Application tier: routes, controllers, services, models
 frontend/   Presentation tier (branch: frontend)
 ```
 
-The backend is layered so that controllers only translate HTTP, services own the
-business rules and transactions, and repositories own every database query.
+The backend is layered so that controllers only translate HTTP, and services own
+the business rules, the transactions and the database queries.
 
 ## Roles
 

@@ -1,15 +1,17 @@
 const sequelize = require("../config/database")
+const { ProcessStage, Job } = require("../models")
 const ApiError = require("../utils/ApiError")
-const stageRepository = require("../repositories/stageRepository")
 const auditService = require("./auditService")
 
 async function list({ includeInactive = false } = {}) {
-  return stageRepository.list({ includeInactive })
+  const where = includeInactive ? {} : { isActive: true }
+  return ProcessStage.findAll({ where, order: [["orderNo", "ASC"]] })
 }
 
 async function create({ name, orderNo, isActive }, actor) {
-  const nextOrder = orderNo || (await stageRepository.maxOrderNo()) + 1
-  const stage = await stageRepository.create({
+  const maxOrder = await ProcessStage.max("orderNo")
+  const nextOrder = orderNo || (Number.isFinite(maxOrder) ? maxOrder : 0) + 1
+  const stage = await ProcessStage.create({
     name,
     orderNo: nextOrder,
     isActive: isActive !== false,
@@ -25,10 +27,10 @@ async function create({ name, orderNo, isActive }, actor) {
 }
 
 async function update(id, payload, actor) {
-  const stage = await stageRepository.findById(id)
+  const stage = await ProcessStage.findByPk(id)
   if (!stage) throw ApiError.notFound("Stage not found")
   const before = stage.toJSON()
-  await stageRepository.update(stage, payload)
+  await stage.update(payload)
   await auditService.record({
     userId: actor.id,
     action: "update",
@@ -42,7 +44,10 @@ async function update(id, payload, actor) {
 
 async function reorder(ids, actor) {
   return sequelize.transaction(async (transaction) => {
-    const stages = await stageRepository.list({ includeInactive: true })
+    const stages = await ProcessStage.findAll({
+      order: [["orderNo", "ASC"]],
+      transaction,
+    })
     const known = new Set(stages.map((stage) => stage.id))
     const valid =
       Array.isArray(ids) &&
@@ -53,22 +58,23 @@ async function reorder(ids, actor) {
       throw ApiError.unprocessable("Reorder requires every stage id exactly once")
     }
 
-    const running = await stageRepository.countInProgressJobs({ transaction })
+    const running = await Job.count({ where: { status: "in_progress" }, transaction })
     if (running > 0) {
       throw ApiError.conflict(
         "Complete or fail in-progress jobs before changing the stage order"
       )
     }
 
-    const offset = (await stageRepository.maxOrderNo({ transaction })) + stages.length + 1
+    const maxOrder = await ProcessStage.max("orderNo", { transaction })
+    const offset = (Number.isFinite(maxOrder) ? maxOrder : 0) + stages.length + 1
     // Move every row out of the way first so the unique order_no constraint holds.
     for (let index = 0; index < ids.length; index += 1) {
       const stage = stages.find((item) => item.id === Number(ids[index]))
-      await stageRepository.update(stage, { orderNo: offset + index }, { transaction })
+      await stage.update({ orderNo: offset + index }, { transaction })
     }
     for (let index = 0; index < ids.length; index += 1) {
       const stage = stages.find((item) => item.id === Number(ids[index]))
-      await stageRepository.update(stage, { orderNo: index + 1 }, { transaction })
+      await stage.update({ orderNo: index + 1 }, { transaction })
     }
 
     await auditService.record({
@@ -79,7 +85,7 @@ async function reorder(ids, actor) {
       transaction,
     })
 
-    return stageRepository.list({ includeInactive: true })
+    return ProcessStage.findAll({ order: [["orderNo", "ASC"]], transaction })
   })
 }
 

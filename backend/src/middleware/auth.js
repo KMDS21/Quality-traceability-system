@@ -1,7 +1,7 @@
 const jwt = require("jsonwebtoken")
 const config = require("../config/env")
+const { User } = require("../models")
 const ApiError = require("../utils/ApiError")
-const userRepository = require("../repositories/userRepository")
 
 async function authenticate(req, res, next) {
   try {
@@ -12,7 +12,7 @@ async function authenticate(req, res, next) {
     }
 
     const payload = jwt.verify(token, config.jwt.secret)
-    const user = await userRepository.findById(payload.sub)
+    const user = await User.findByPk(payload.sub)
     if (!user || !user.isActive) {
       throw ApiError.unauthorized("Account is inactive or no longer exists")
     }

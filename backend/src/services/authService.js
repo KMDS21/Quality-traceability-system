@@ -1,8 +1,8 @@
 const bcrypt = require("bcryptjs")
 const jwt = require("jsonwebtoken")
 const config = require("../config/env")
+const { User } = require("../models")
 const ApiError = require("../utils/ApiError")
-const userRepository = require("../repositories/userRepository")
 
 function signToken(user) {
   return jwt.sign({ sub: user.id, role: user.role }, config.jwt.secret, {
@@ -11,7 +11,7 @@ function signToken(user) {
 }
 
 async function login({ email, password }) {
-  const user = await userRepository.findByEmail(email)
+  const user = await User.findOne({ where: { email: String(email).toLowerCase() } })
   if (!user) throw ApiError.unauthorized("Invalid email or password")
   if (!user.isActive) throw ApiError.forbidden("This account has been deactivated")
 
@@ -22,13 +22,13 @@ async function login({ email, password }) {
 }
 
 async function me(userId) {
-  const user = await userRepository.findById(userId)
+  const user = await User.findByPk(userId)
   if (!user) throw ApiError.unauthorized("Account no longer exists")
   return user
 }
 
 async function changePassword(userId, { currentPassword, newPassword }) {
-  const user = await userRepository.findById(userId)
+  const user = await User.findByPk(userId)
   if (!user) throw ApiError.unauthorized("Account no longer exists")
 
   const matches = await bcrypt.compare(currentPassword, user.passwordHash)
