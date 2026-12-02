@@ -162,7 +162,9 @@ export function buildJobReport(
 
   const when =
     job.status === "in_progress"
-      ? `Current stage: ${job.currentStage?.name ?? "—"} (started ${formatDateTime(job.currentStageStartedAt)})`
+      ? `Current stage: ${job.currentStage?.name ?? "—"}${
+          job.currentStage?.workstation ? ` at ${job.currentStage.workstation.name}` : ""
+        } (started ${formatDateTime(job.currentStageStartedAt)})`
       : `Finished: ${formatDateTime(job.finishedAt)}`
   paragraph(`Created ${formatDateTime(job.createdAt)} by ${job.creator?.name ?? "—"} · ${when}`, {
     size: 8,
@@ -299,6 +301,7 @@ export function buildJobReport(
   const body = logs.map((log, index) => [
     String(index + 1),
     log.stage?.name ?? "—",
+    log.stage?.workstation?.name ?? "—",
     log.result === "pass" ? "Pass" : "Fail",
     String(log.attemptNo),
     log.performer?.name ?? "—",
@@ -316,7 +319,7 @@ export function buildJobReport(
     autoTable(doc, {
       startY: y,
       margin: { left: PAGE.margin, right: PAGE.margin, top: 22, bottom: 20 },
-      head: [["#", "Stage", "Result", "Try", "Performed by", "Started", "Completed", "Fail reason"]],
+      head: [["#", "Stage", "Workstation", "Result", "Try", "Performed by", "Started", "Completed", "Fail reason"]],
       body,
       theme: "grid",
       styles: {
@@ -337,17 +340,18 @@ export function buildJobReport(
       alternateRowStyles: { fillColor: COLOR.zebra },
       columnStyles: {
         0: { cellWidth: 8, halign: "center" },
-        1: { cellWidth: 34 },
-        2: { cellWidth: 16 },
-        3: { cellWidth: 10, halign: "center" },
-        4: { cellWidth: 30 },
-        5: { cellWidth: 26 },
-        6: { cellWidth: 26 },
-        7: { cellWidth: 30 },
+        1: { cellWidth: 27 },
+        2: { cellWidth: 26 },
+        3: { cellWidth: 14 },
+        4: { cellWidth: 8, halign: "center" },
+        5: { cellWidth: 25 },
+        6: { cellWidth: 25 },
+        7: { cellWidth: 25 },
+        8: { cellWidth: 22 },
       },
       rowPageBreak: "avoid",
       didParseCell: (data) => {
-        if (data.section !== "body" || data.column.index !== 2) return
+        if (data.section !== "body" || data.column.index !== 3) return
         const value = String(data.cell.raw)
         data.cell.styles.textColor = value === "Pass" ? COLOR.success : COLOR.danger
         data.cell.styles.fontStyle = "bold"

@@ -29,10 +29,19 @@ export interface DieType {
   isActive: boolean
 }
 
+export interface Workstation {
+  id: number
+  name: string
+  location?: string | null
+  isActive: boolean
+}
+
 export interface ProcessStage {
   id: number
   name: string
   orderNo: number
+  workstationId?: number | null
+  workstation?: Workstation | null
   isActive: boolean
 }
 

@@ -43,6 +43,10 @@ export function App() {
 
           <Route path="admin/suppliers" element={<AdminResource configKey="suppliers" />} />
           <Route path="admin/plants" element={<AdminResource configKey="plants" />} />
+          <Route
+            path="admin/workstations"
+            element={<AdminResource configKey="workstations" />}
+          />
           <Route path="admin/batches" element={<AdminResource configKey="batches" />} />
           <Route path="admin/stages" element={<AdminResource configKey="stages" />} />
           <Route path="admin/die-types" element={<AdminResource configKey="dieTypes" />} />

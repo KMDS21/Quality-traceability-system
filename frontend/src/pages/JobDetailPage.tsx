@@ -299,6 +299,12 @@ export function JobDetailPage() {
                           </Badge>
                         )}
                       </div>
+                      {stage.workstation?.name && (
+                        <p className="mt-0.5 text-xs text-muted-foreground">
+                          {stage.workstation.name}
+                          {stage.workstation.location ? ` · ${stage.workstation.location}` : ""}
+                        </p>
+                      )}
                       {log ? (
                         <div className="mt-1 space-y-1 text-xs text-muted-foreground">
                           <p>

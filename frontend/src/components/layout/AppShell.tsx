@@ -7,6 +7,7 @@ import {
   Factory,
   LayoutDashboard,
   LogOut,
+  MapPin,
   Package,
   ScrollText,
   Search,
@@ -38,6 +39,7 @@ const mainNav: NavItem[] = [
 const adminNav: NavItem[] = [
   { to: "/admin/suppliers", label: "Suppliers", icon: Building2 },
   { to: "/admin/plants", label: "Plants", icon: Factory },
+  { to: "/admin/workstations", label: "Workstations", icon: MapPin },
   { to: "/admin/batches", label: "Material batches", icon: Boxes },
   { to: "/admin/stages", label: "Stages", icon: Workflow },
   { to: "/admin/die-types", label: "Die types", icon: Tags },

@@ -46,7 +46,8 @@ export interface ResourceField {
   createOnly?: boolean
   defaultValue?: string
   options?: { value: string; label: string }[]
-  optionsFrom?: "suppliers" | "plants"
+  optionsFrom?: "suppliers" | "plants" | "workstations"
+  creatableFrom?: "workstations"
   placeholder?: string
 }
 
@@ -106,6 +107,10 @@ export function ResourcePage({ config }: { config: ResourceConfig }) {
   const [form, setForm] = useState<FormState>({})
   const [saving, setSaving] = useState(false)
   const [options, setOptions] = useState<Record<string, { value: string; label: string }[]>>({})
+  const [addingTo, setAddingTo] = useState<string | null>(null)
+  const [addName, setAddName] = useState("")
+  const [addLocation, setAddLocation] = useState("")
+  const [adding, setAdding] = useState(false)
 
   const load = useCallback(() => {
     setLoading(true)
@@ -128,26 +133,34 @@ export function ResourcePage({ config }: { config: ResourceConfig }) {
     load()
   }, [load])
 
+  const loadOptions = useCallback(async (field: ResourceField) => {
+    const source = field.optionsFrom ?? field.creatableFrom
+    if (!source) return
+    try {
+      const items =
+        source === "suppliers"
+          ? (await resourcesApi.suppliers()).data
+          : source === "plants"
+            ? (await resourcesApi.plants()).data
+            : (await resourcesApi.workstations()).data
+      setOptions((current) => ({
+        ...current,
+        [field.name]: items.map((item) => ({
+          value: String(item.id),
+          label:
+            source === "workstations" && "location" in item && item.location
+              ? `${item.name} · ${item.location}`
+              : item.name,
+        })),
+      }))
+    } catch {
+      // Leave the select empty; the inline add still works.
+    }
+  }, [])
+
   useEffect(() => {
-    const remoteFields = config.fields.filter((field) => field.optionsFrom)
-    remoteFields.forEach((field) => {
-      const loader =
-        field.optionsFrom === "suppliers"
-          ? resourcesApi.suppliers().then((result) => result.data)
-          : resourcesApi.plants().then((result) => result.data)
-      loader
-        .then((items) => {
-          setOptions((current) => ({
-            ...current,
-            [field.name]: items.map((item) => ({
-              value: String(item.id),
-              label: item.name,
-            })),
-          }))
-        })
-        .catch(() => undefined)
-    })
-  }, [config])
+    config.fields.filter((field) => field.optionsFrom).forEach(loadOptions)
+  }, [config, loadOptions])
 
   const defaults = useMemo(() => {
     const value: FormState = {}
@@ -164,6 +177,7 @@ export function ResourcePage({ config }: { config: ResourceConfig }) {
   const openCreate = () => {
     setEditing(null)
     setForm(defaults)
+    setAddingTo(null)
     setOpen(true)
   }
 
@@ -176,6 +190,7 @@ export function ResourcePage({ config }: { config: ResourceConfig }) {
     })
     setEditing(row)
     setForm(value)
+    setAddingTo(null)
     setOpen(true)
   }
 
@@ -217,6 +232,33 @@ export function ResourcePage({ config }: { config: ResourceConfig }) {
       toast.error(apiError(caught))
     } finally {
       setSaving(false)
+    }
+  }
+
+  const addOption = async (field: ResourceField) => {
+    const source = field.creatableFrom
+    if (!source) return
+    const name = addName.trim()
+    if (name.length < 2) {
+      toast.error("Workstation name needs at least 2 characters")
+      return
+    }
+    setAdding(true)
+    try {
+      const created = await resourcesApi.create<{ id: number }>(`/${source}`, {
+        name,
+        location: addLocation.trim() || undefined,
+      })
+      await loadOptions(field)
+      setForm((current) => ({ ...current, [field.name]: String(created.id) }))
+      setAddingTo(null)
+      setAddName("")
+      setAddLocation("")
+      toast.success("Workstation added")
+    } catch (caught) {
+      toast.error(apiError(caught))
+    } finally {
+      setAdding(false)
     }
   }
 
@@ -370,21 +412,72 @@ export function ResourcePage({ config }: { config: ResourceConfig }) {
                 <div key={field.name} className="space-y-2">
                   <Label htmlFor={field.name}>{field.label}</Label>
                   {field.type === "select" ? (
-                    <Select
-                      value={String(form[field.name] ?? "")}
-                      onValueChange={(value) => setForm({ ...form, [field.name]: value })}
-                    >
-                      <SelectTrigger id={field.name}>
-                        <SelectValue placeholder="Select" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {fieldOptions(field).map((option) => (
-                          <SelectItem key={option.value} value={option.value}>
-                            {option.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                    <>
+                      <Select
+                        value={String(form[field.name] ?? "")}
+                        onValueChange={(value) => {
+                          if (value === "__add_new__") {
+                            setAddingTo(field.name)
+                            setAddName("")
+                            setAddLocation("")
+                            return
+                          }
+                          setForm({ ...form, [field.name]: value })
+                        }}
+                      >
+                        <SelectTrigger id={field.name}>
+                          <SelectValue placeholder="Select" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {fieldOptions(field).map((option) => (
+                            <SelectItem key={option.value} value={option.value}>
+                              {option.label}
+                            </SelectItem>
+                          ))}
+                          {field.creatableFrom && (
+                            <SelectItem value="__add_new__" className="text-primary">
+                              + Add new workstation
+                            </SelectItem>
+                          )}
+                        </SelectContent>
+                      </Select>
+                      {field.creatableFrom && addingTo === field.name && (
+                        <div className="space-y-2 rounded-md border bg-muted/40 p-3">
+                          <p className="text-xs font-medium">New workstation</p>
+                          <div className="grid gap-2 sm:grid-cols-2">
+                            <Input
+                              value={addName}
+                              placeholder="Name, e.g. WS-01"
+                              autoFocus
+                              onChange={(event) => setAddName(event.target.value)}
+                            />
+                            <Input
+                              value={addLocation}
+                              placeholder="Location, e.g. Cutting bay"
+                              onChange={(event) => setAddLocation(event.target.value)}
+                            />
+                          </div>
+                          <div className="flex justify-end gap-2">
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => setAddingTo(null)}
+                            >
+                              Cancel
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              disabled={adding}
+                              onClick={() => addOption(field)}
+                            >
+                              {adding ? "Adding..." : "Add workstation"}
+                            </Button>
+                          </div>
+                        </div>
+                      )}
+                    </>
                   ) : field.type === "textarea" ? (
                     <Textarea
                       id={field.name}

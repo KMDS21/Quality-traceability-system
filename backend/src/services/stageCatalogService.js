@@ -1,19 +1,30 @@
 const sequelize = require("../config/database")
-const { ProcessStage, Job } = require("../models")
+const { ProcessStage, Workstation, Job } = require("../models")
 const ApiError = require("../utils/ApiError")
 const auditService = require("./auditService")
 
 async function list({ includeInactive = false } = {}) {
   const where = includeInactive ? {} : { isActive: true }
-  return ProcessStage.findAll({ where, order: [["orderNo", "ASC"]] })
+  return ProcessStage.findAll({
+    where,
+    order: [["orderNo", "ASC"]],
+    include: [
+      {
+        model: Workstation,
+        as: "workstation",
+        attributes: ["id", "name", "location", "isActive"],
+      },
+    ],
+  })
 }
 
-async function create({ name, orderNo, isActive }, actor) {
+async function create({ name, orderNo, workstationId, isActive }, actor) {
   const maxOrder = await ProcessStage.max("orderNo")
   const nextOrder = orderNo || (Number.isFinite(maxOrder) ? maxOrder : 0) + 1
   const stage = await ProcessStage.create({
     name,
     orderNo: nextOrder,
+    workstationId: workstationId ?? null,
     isActive: isActive !== false,
   })
   await auditService.record({

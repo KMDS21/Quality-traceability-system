@@ -19,6 +19,7 @@ import type {
   TraceJob,
   TraceSupplier,
   User,
+  Workstation,
 } from "./types"
 
 async function unwrap<T>(request: Promise<{ data: { data: T } }>): Promise<T> {
@@ -72,6 +73,7 @@ export const reportsApi = {
 export const resourcesApi = {
   suppliers: () => list<Supplier>("/suppliers", { limit: 100 }),
   plants: () => list<Plant>("/plants", { limit: 100 }),
+  workstations: () => list<Workstation>("/workstations", { limit: 100 }),
   dieTypes: () => list<DieType>("/die-types", { limit: 100 }),
   stages: (includeInactive = false) =>
     unwrap<ProcessStage[]>(api.get("/stages", { params: { includeInactive } })),

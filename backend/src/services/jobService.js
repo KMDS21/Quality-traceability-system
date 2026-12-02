@@ -6,6 +6,7 @@ const {
   Supplier,
   Plant,
   DieType,
+  Workstation,
   ProcessStage,
   User,
   JobStageLog,
@@ -24,7 +25,12 @@ const summaryIncludes = [
     attributes: ["id", "batchNo", "materialType", "status"],
     include: [{ model: Supplier, as: "supplier", attributes: ["id", "name"] }],
   },
-  { model: ProcessStage, as: "currentStage", attributes: ["id", "name", "orderNo"] },
+  {
+    model: ProcessStage,
+    as: "currentStage",
+    attributes: ["id", "name", "orderNo"],
+    include: [{ model: Workstation, as: "workstation", attributes: ["id", "name", "location"] }],
+  },
   { model: User, as: "creator", attributes: ["id", "name"] },
 ]
 
@@ -33,7 +39,7 @@ const logIncludes = [
     model: JobStageLog,
     as: "logs",
     include: [
-      { model: ProcessStage, as: "stage", attributes: ["id", "name", "orderNo"] },
+      { model: ProcessStage, as: "stage", attributes: ["id", "name", "orderNo"], include: [{ model: Workstation, as: "workstation", attributes: ["id", "name", "location"] }] },
       { model: User, as: "performer", attributes: ["id", "name"] },
       { model: FailReason, as: "failReason", attributes: ["id", "name"] },
     ],

@@ -88,6 +88,14 @@ export function StageTimeline({
             >
               {stage.name}
             </span>
+            {stage.workstation?.name && (
+              <span
+                className="max-w-full truncate text-[10px] text-muted-foreground"
+                title={stage.workstation.location ?? undefined}
+              >
+                {stage.workstation.name}
+              </span>
+            )}
             <span
               className={cn(
                 "text-[10px] tracking-wide uppercase",

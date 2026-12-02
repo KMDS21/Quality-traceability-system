@@ -72,6 +72,7 @@ function StageHistory({ stages }: { stages: StageLog[] }) {
           <p className="mt-1 text-xs text-muted-foreground">
             {log.performer?.name} · {formatDateTime(log.completedAt)}
             {log.attemptNo > 1 ? ` · attempt ${log.attemptNo}` : ""}
+            {log.stage?.workstation?.name ? ` · ${log.stage.workstation.name}` : ""}
           </p>
           {log.failReason && (
             <p className="mt-1 text-sm text-red-700 dark:text-red-300">

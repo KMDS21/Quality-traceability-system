@@ -60,6 +60,7 @@ const dieTypeCreate = z.object({
 const stageCreate = z.object({
   name: z.string().trim().min(2).max(160),
   orderNo: z.coerce.number().int().positive().optional(),
+  workstationId: id,
   isActive: z.boolean().optional(),
 })
 
@@ -69,6 +70,12 @@ const stageReorder = z.object({
 
 const failReasonCreate = z.object({
   name: z.string().trim().min(2).max(160),
+  isActive: z.boolean().optional(),
+})
+
+const workstationCreate = z.object({
+  name: z.string().trim().min(2).max(160),
+  location: z.string().trim().max(200).optional().nullable(),
   isActive: z.boolean().optional(),
 })
 
@@ -113,6 +120,7 @@ module.exports = {
   stageCreate,
   stageReorder,
   failReasonCreate,
+  workstationCreate,
   jobCreate,
   jobAction,
   jobUpdate,

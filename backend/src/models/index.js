@@ -5,6 +5,7 @@ const Supplier = require("./supplier")(sequelize)
 const Plant = require("./plant")(sequelize)
 const MaterialBatch = require("./materialBatch")(sequelize)
 const DieType = require("./dieType")(sequelize)
+const Workstation = require("./workstation")(sequelize)
 const ProcessStage = require("./processStage")(sequelize)
 const FailReason = require("./failReason")(sequelize)
 const Job = require("./job")(sequelize)
@@ -29,6 +30,9 @@ Job.belongsTo(DieType, { foreignKey: "dieTypeId", as: "dieType" })
 
 ProcessStage.hasMany(Job, { foreignKey: "currentStageId", as: "currentJobs" })
 Job.belongsTo(ProcessStage, { foreignKey: "currentStageId", as: "currentStage" })
+
+Workstation.hasMany(ProcessStage, { foreignKey: "workstationId", as: "stages" })
+ProcessStage.belongsTo(Workstation, { foreignKey: "workstationId", as: "workstation" })
 
 User.hasMany(Job, { foreignKey: "createdBy", as: "jobs" })
 Job.belongsTo(User, { foreignKey: "createdBy", as: "creator" })
@@ -55,6 +59,7 @@ module.exports = {
   Plant,
   MaterialBatch,
   DieType,
+  Workstation,
   ProcessStage,
   FailReason,
   Job,

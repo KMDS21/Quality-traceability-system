@@ -89,6 +89,23 @@ export const resourceConfigs: Record<string, ResourceConfig> = {
     ],
   },
 
+  workstations: {
+    title: "Workstations",
+    description: "The physical places on the floor where a stage runs.",
+    path: "/workstations",
+    searchable: true,
+    columns: [
+      { key: "name", label: "Name" },
+      { key: "location", label: "Location" },
+      { key: "isActive", label: "Status", format: "boolean" },
+    ],
+    fields: [
+      { name: "name", label: "Name", required: true },
+      { name: "location", label: "Location", placeholder: "e.g. Cutting bay" },
+      activeField,
+    ],
+  },
+
   stages: {
     title: "Process stages",
     description: "The production sequence. Used stages are deactivated, never deleted.",
@@ -99,11 +116,21 @@ export const resourceConfigs: Record<string, ResourceConfig> = {
     columns: [
       { key: "orderNo", label: "Order" },
       { key: "name", label: "Stage" },
+      { key: "workstation.name", label: "Workstation" },
       { key: "isActive", label: "Status", format: "boolean" },
     ],
     fields: [
       { name: "name", label: "Name", required: true },
       { name: "orderNo", label: "Order number", type: "number" },
+      {
+        name: "workstationId",
+        label: "Workstation",
+        type: "select",
+        required: true,
+        requiredOnEdit: true,
+        optionsFrom: "workstations",
+        creatableFrom: "workstations",
+      },
       activeField,
     ],
   },
