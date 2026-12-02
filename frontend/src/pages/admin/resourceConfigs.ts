@@ -185,7 +185,16 @@ export const resourceConfigs: Record<string, ResourceConfig> = {
       { name: "source", label: "Source or vendor" },
       { name: "importDate", label: "Import date", type: "date" },
       { name: "quantity", label: "Quantity", type: "number" },
-      { name: "status", label: "Status", defaultValue: "in_stock", placeholder: "in_stock" },
+      {
+        name: "status",
+        label: "Status",
+        type: "select",
+        defaultValue: "in_stock",
+        options: [
+          { value: "in_stock", label: "In stock" },
+          { value: "out_stock", label: "Out of stock" },
+        ],
+      },
       { name: "remarks", label: "Remarks", type: "textarea" },
     ],
   },

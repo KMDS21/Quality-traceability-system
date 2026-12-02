@@ -6,10 +6,16 @@ const { importedDieCreate } = require("../validation/schemas")
 
 const router = express.Router()
 
-router.use(authenticate, authorize("admin"))
+router.use(authenticate)
 
-router.get("/", controller.list)
-router.post("/", validate(importedDieCreate), controller.create)
-router.patch("/:id", validate(importedDieCreate.partial()), controller.update)
+// Everyone signed in can read the register; only admins may change it.
+router.get("/", authorize("admin", "manager"), controller.list)
+router.post("/", authorize("admin"), validate(importedDieCreate), controller.create)
+router.patch(
+  "/:id",
+  authorize("admin"),
+  validate(importedDieCreate.partial()),
+  controller.update
+)
 
 module.exports = router

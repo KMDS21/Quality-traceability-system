@@ -32,6 +32,7 @@ const mainNav: NavItem[] = [
   { to: "/jobs", label: "Jobs", icon: Factory },
   { to: "/trace", label: "Traceability", icon: Search },
   { to: "/reports", label: "Reports", icon: BarChart3 },
+  { to: "/imported-dies", label: "Imported dies", icon: Package },
 ]
 
 const adminNav: NavItem[] = [
@@ -42,7 +43,6 @@ const adminNav: NavItem[] = [
   { to: "/admin/die-types", label: "Die types", icon: Tags },
   { to: "/admin/fail-reasons", label: "Fail reasons", icon: AlertTriangle },
   { to: "/admin/users", label: "Users", icon: Users },
-  { to: "/admin/imported-dies", label: "Imported dies", icon: Package },
   { to: "/admin/audit", label: "Audit log", icon: ScrollText },
 ]
 

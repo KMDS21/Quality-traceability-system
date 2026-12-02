@@ -89,7 +89,10 @@ function renderCell(row: Row, column: ResourceColumn) {
       <Badge variant={value ? "default" : "secondary"}>{value ? "Active" : "Inactive"}</Badge>
     )
   }
-  if (column.format === "capitalize") return String(value).replace(/_/g, " ")
+  if (column.format === "capitalize") {
+    const text = String(value).replace(/_/g, " ")
+    return text.charAt(0).toUpperCase() + text.slice(1)
+  }
   return String(value)
 }
 
