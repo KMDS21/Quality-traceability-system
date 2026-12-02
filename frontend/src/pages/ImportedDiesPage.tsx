@@ -1,11 +1,19 @@
 import { useEffect, useMemo, useState } from "react"
 import type { FormEvent } from "react"
-import { Link } from "react-router-dom"
 import { importedDiesApi, resourcesApi } from "@/api/endpoints"
 import { apiError } from "@/api/client"
 import type { DieType, ImportedDie, ListMeta, Plant, Supplier } from "@/api/types"
-import { useAuth } from "@/context/AuthContext"
 import { Alert, AlertDescription } from "@/components/ui/alert"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader } from "@/components/ui/card"
@@ -37,7 +45,7 @@ import {
 } from "@/components/ui/table"
 import { Textarea } from "@/components/ui/textarea"
 import { formatDate } from "@/lib/format"
-import { Eye, Package, Plus, Search, Settings2 } from "lucide-react"
+import { CalendarRange, Download, Eye, Loader2, Package, Pencil, Plus, Search, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 
 const STATUS_LABELS: Record<string, string> = {
@@ -100,7 +108,6 @@ const EMPTY_FORM: ImportedDieForm = {
 }
 
 export function ImportedDiesPage() {
-  const { user } = useAuth()
   const [rows, setRows] = useState<ImportedDie[]>([])
   const [meta, setMeta] = useState<ListMeta | null>(null)
   const [searchInput, setSearchInput] = useState("")
@@ -111,13 +118,19 @@ export function ImportedDiesPage() {
   const [error, setError] = useState<string | null>(null)
   const [selected, setSelected] = useState<ImportedDie | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
+  const [from, setFrom] = useState("")
+  const [to, setTo] = useState("")
+  const [exporting, setExporting] = useState(false)
 
   const [suppliers, setSuppliers] = useState<Supplier[]>([])
   const [plants, setPlants] = useState<Plant[]>([])
   const [dieTypes, setDieTypes] = useState<DieType[]>([])
   const [open, setOpen] = useState(false)
+  const [editing, setEditing] = useState<ImportedDie | null>(null)
   const [form, setForm] = useState<ImportedDieForm>(EMPTY_FORM)
   const [saving, setSaving] = useState(false)
+  const [deleting, setDeleting] = useState<ImportedDie | null>(null)
+  const [removing, setRemoving] = useState(false)
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -151,6 +164,8 @@ export function ImportedDiesPage() {
         page,
         limit,
         search: search || undefined,
+        from: from || undefined,
+        to: to || undefined,
       })
       .then((result) => {
         if (!active) return
@@ -166,7 +181,7 @@ export function ImportedDiesPage() {
     return () => {
       active = false
     }
-  }, [page, limit, search, reloadKey])
+  }, [page, limit, search, from, to, reloadKey])
 
   const total = meta?.total ?? rows.length
   const totalQuantity = useMemo(
@@ -180,7 +195,25 @@ export function ImportedDiesPage() {
   }, [rows])
 
   const openCreate = () => {
+    setEditing(null)
     setForm(EMPTY_FORM)
+    setOpen(true)
+  }
+
+  const openEdit = (row: ImportedDie) => {
+    setEditing(row)
+    setForm({
+      refNo: row.refNo,
+      dieTypeId: row.dieTypeId ? String(row.dieTypeId) : "",
+      supplierId: row.supplierId ? String(row.supplierId) : "",
+      plantId: row.plantId ? String(row.plantId) : "",
+      receiveDate: row.receiveDate ?? "",
+      rackNumber: row.rackNumber ?? "",
+      quantity:
+        row.quantity === null || row.quantity === undefined ? "" : String(row.quantity),
+      status: row.status,
+      remarks: row.remarks ?? "",
+    })
     setOpen(true)
   }
 
@@ -195,28 +228,80 @@ export function ImportedDiesPage() {
       return
     }
 
+    const payload = {
+      refNo: form.refNo.trim(),
+      dieTypeId: Number(form.dieTypeId),
+      supplierId: form.supplierId ? Number(form.supplierId) : null,
+      plantId: form.plantId ? Number(form.plantId) : null,
+      receiveDate: form.receiveDate || null,
+      rackNumber: form.rackNumber.trim() || null,
+      quantity: form.quantity ? Number(form.quantity) : null,
+      status: form.status || "in_stock",
+      remarks: form.remarks.trim() || null,
+    }
+
     setSaving(true)
     try {
-      await importedDiesApi.create({
-        refNo: form.refNo.trim(),
-        dieTypeId: Number(form.dieTypeId),
-        supplierId: form.supplierId ? Number(form.supplierId) : undefined,
-        plantId: form.plantId ? Number(form.plantId) : undefined,
-        receiveDate: form.receiveDate || undefined,
-        rackNumber: form.rackNumber.trim() || undefined,
-        quantity: form.quantity ? Number(form.quantity) : undefined,
-        status: form.status || "in_stock",
-        remarks: form.remarks.trim() || undefined,
-      })
-      toast.success("Imported die added")
+      if (editing) {
+        await importedDiesApi.update(editing.id, payload)
+        toast.success("Imported die updated")
+      } else {
+        await importedDiesApi.create(payload)
+        toast.success("Imported die added")
+        setPage(1)
+      }
       setOpen(false)
+      setEditing(null)
       setForm(EMPTY_FORM)
-      setPage(1)
       setReloadKey((key) => key + 1)
     } catch (caught) {
       toast.error(apiError(caught))
     } finally {
       setSaving(false)
+    }
+  }
+
+  const confirmDelete = async () => {
+    if (!deleting) return
+    setRemoving(true)
+    try {
+      await importedDiesApi.remove(deleting.id)
+      toast.success(`${deleting.refNo} deleted`)
+      setDeleting(null)
+      setReloadKey((key) => key + 1)
+    } catch (caught) {
+      toast.error(apiError(caught))
+    } finally {
+      setRemoving(false)
+    }
+  }
+
+  const exportPdf = async () => {
+    setExporting(true)
+    try {
+      const collected: ImportedDie[] = []
+      let currentPage = 1
+      let totalPages = 1
+      do {
+        const result = await resourcesApi.list<ImportedDie>("/imported-dies", {
+          page: currentPage,
+          limit: 100,
+          search: search || undefined,
+          from: from || undefined,
+          to: to || undefined,
+        })
+        collected.push(...result.data)
+        totalPages = result.meta.totalPages
+        currentPage += 1
+      } while (currentPage <= totalPages)
+
+      const { downloadImportedDiesReport } = await import("@/lib/pdf/importedDiesReport")
+      downloadImportedDiesReport(collected, { from: from || undefined, to: to || undefined })
+      toast.success(`PDF downloaded · ${collected.length} ${collected.length === 1 ? "die" : "dies"}`)
+    } catch {
+      toast.error("Could not create the PDF")
+    } finally {
+      setExporting(false)
     }
   }
 
@@ -233,20 +318,10 @@ export function ImportedDiesPage() {
             production analytics.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button onClick={openCreate}>
-            <Plus className="mr-2 size-4" />
-            Add imported die
-          </Button>
-          {user?.role === "admin" && (
-            <Button variant="outline" asChild>
-              <Link to="/admin/imported-dies">
-                <Settings2 className="mr-2 size-4" />
-                Manage dies
-              </Link>
-            </Button>
-          )}
-        </div>
+        <Button onClick={openCreate}>
+          <Plus className="mr-2 size-4" />
+          Add imported die
+        </Button>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-3">
@@ -288,37 +363,102 @@ export function ImportedDiesPage() {
       )}
 
       <Card>
-        <CardHeader className="flex flex-row flex-wrap items-end justify-between gap-3 space-y-0">
-          <div className="relative w-full max-w-sm">
-            <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              value={searchInput}
-              onChange={(event) => setSearchInput(event.target.value)}
-              placeholder="Search reference, die type, supplier or rack"
-              className="pl-9"
-            />
-          </div>
-          <div className="flex items-end gap-2">
-            <div className="w-28 space-y-1">
-              <Label className="text-xs text-muted-foreground">Per page</Label>
-              <Select
-                value={String(limit)}
-                onValueChange={(value) => {
-                  setPage(1)
-                  setLimit(Number(value))
-                }}
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="20">20</SelectItem>
-                  <SelectItem value="50">50</SelectItem>
-                  <SelectItem value="100">100</SelectItem>
-                </SelectContent>
-              </Select>
+        <CardHeader className="space-y-3">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div className="relative w-full max-w-sm">
+              <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={searchInput}
+                onChange={(event) => setSearchInput(event.target.value)}
+                placeholder="Search reference, die type, supplier or rack"
+                className="pl-9"
+              />
+            </div>
+            <div className="flex flex-wrap items-end gap-3">
+              <div className="space-y-1">
+                <Label htmlFor="from" className="text-xs text-muted-foreground">
+                  From
+                </Label>
+                <Input
+                  id="from"
+                  type="date"
+                  className="w-36"
+                  value={from}
+                  onChange={(event) => {
+                    setFrom(event.target.value)
+                    setPage(1)
+                  }}
+                />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="to" className="text-xs text-muted-foreground">
+                  To
+                </Label>
+                <Input
+                  id="to"
+                  type="date"
+                  className="w-36"
+                  value={to}
+                  onChange={(event) => {
+                    setTo(event.target.value)
+                    setPage(1)
+                  }}
+                />
+              </div>
+              {(from || to) && (
+                <Button
+                  variant="ghost"
+                  onClick={() => {
+                    setFrom("")
+                    setTo("")
+                    setPage(1)
+                  }}
+                >
+                  Clear
+                </Button>
+              )}
+              <Button variant="outline" onClick={exportPdf} disabled={exporting || loading}>
+                {exporting ? (
+                  <Loader2 className="mr-2 size-4 animate-spin" />
+                ) : (
+                  <Download className="mr-2 size-4" />
+                )}
+                Export PDF
+              </Button>
+              <div className="w-28 space-y-1">
+                <Label className="text-xs text-muted-foreground">Per page</Label>
+                <Select
+                  value={String(limit)}
+                  onValueChange={(value) => {
+                    setPage(1)
+                    setLimit(Number(value))
+                  }}
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="20">20</SelectItem>
+                    <SelectItem value="50">50</SelectItem>
+                    <SelectItem value="100">100</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
             </div>
           </div>
+          <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <CalendarRange className="size-3.5" />
+            Received:{" "}
+            {from && to
+              ? `${formatDate(from)} → ${formatDate(to)}`
+              : from
+                ? `From ${formatDate(from)}`
+                : to
+                  ? `Up to ${formatDate(to)}`
+                  : "all dates"}
+            {" · "}
+            {total} {total === 1 ? "die" : "dies"}
+          </p>
         </CardHeader>
         <CardContent>
           {loading ? (
@@ -331,7 +471,11 @@ export function ImportedDiesPage() {
             <div className="flex flex-col items-center gap-2 py-12 text-center">
               <Package className="size-8 text-muted-foreground" />
               <p className="text-sm font-medium">
-                {search ? "No dies match your search." : "No imported dies recorded yet."}
+                {search
+                  ? "No dies match your search."
+                  : from || to
+                    ? "No dies were received in this period."
+                    : "No imported dies recorded yet."}
               </p>
               <p className="text-xs text-muted-foreground">
                 Use the Add imported die button to record one.
@@ -351,7 +495,7 @@ export function ImportedDiesPage() {
                     <TableHead>Status</TableHead>
                     <TableHead className="hidden sm:table-cell">Received</TableHead>
                     <TableHead className="hidden xl:table-cell">Remarks</TableHead>
-                    <TableHead className="text-right">Details</TableHead>
+                    <TableHead className="text-right">Actions</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -380,10 +524,33 @@ export function ImportedDiesPage() {
                         {row.remarks ?? "—"}
                       </TableCell>
                       <TableCell className="text-right">
-                        <Button size="sm" variant="outline" onClick={() => setSelected(row)}>
-                          <Eye className="size-4 sm:mr-1.5" />
-                          <span className="hidden sm:inline">View</span>
-                        </Button>
+                        <div className="flex justify-end gap-1">
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            onClick={() => setSelected(row)}
+                            aria-label="View"
+                          >
+                            <Eye className="size-4" />
+                          </Button>
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            onClick={() => openEdit(row)}
+                            aria-label="Edit"
+                          >
+                            <Pencil className="size-4" />
+                          </Button>
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            className="text-muted-foreground hover:text-destructive"
+                            onClick={() => setDeleting(row)}
+                            aria-label="Delete"
+                          >
+                            <Trash2 className="size-4" />
+                          </Button>
+                        </div>
                       </TableCell>
                     </TableRow>
                   ))}
@@ -421,9 +588,11 @@ export function ImportedDiesPage() {
       <Dialog open={open} onOpenChange={(value) => !value && !saving && setOpen(false)}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle>Add imported die</DialogTitle>
+            <DialogTitle>{editing ? "Edit imported die" : "Add imported die"}</DialogTitle>
             <DialogDescription>
-              Record a die bought in finished form with its supplier, plant and location.
+              {editing
+                ? "Update this die's details and storage information."
+                : "Record a die bought in finished form with its supplier, plant and location."}
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={submit} className="space-y-4">
@@ -552,7 +721,7 @@ export function ImportedDiesPage() {
                 Cancel
               </Button>
               <Button type="submit" disabled={saving}>
-                {saving ? "Saving..." : "Add die"}
+                {saving ? "Saving..." : editing ? "Save changes" : "Add die"}
               </Button>
             </DialogFooter>
           </form>
@@ -593,18 +762,39 @@ export function ImportedDiesPage() {
           )}
 
           <DialogFooter>
-            {user?.role === "admin" && (
-              <Button variant="outline" asChild>
-                <Link to="/admin/imported-dies">
-                  <Settings2 className="mr-2 size-4" />
-                  Manage dies
-                </Link>
-              </Button>
-            )}
             <Button onClick={() => setSelected(null)}>Close</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <AlertDialog
+        open={deleting !== null}
+        onOpenChange={(value) => {
+          if (!value && !removing) setDeleting(null)
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete {deleting?.refNo ?? "this imported die"}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This removes the die from the register. This cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={removing}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={removing}
+              onClick={(event) => {
+                event.preventDefault()
+                confirmDelete()
+              }}
+              className="bg-destructive text-white hover:bg-destructive/90"
+            >
+              {removing ? "Deleting..." : "Delete"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }

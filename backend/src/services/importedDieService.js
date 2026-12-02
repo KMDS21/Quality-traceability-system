@@ -9,7 +9,7 @@ const include = [
   { model: Plant, as: "plant", attributes: ["id", "name"] },
 ]
 
-async function list({ search, status, limit, offset }) {
+async function list({ search, status, from, to, limit, offset }) {
   const where = {}
   if (search) {
     where[Op.or] = [
@@ -21,6 +21,12 @@ async function list({ search, status, limit, offset }) {
     ]
   }
   if (status) where.status = status
+  if (from || to) {
+    where.receiveDate = {
+      ...(from ? { [Op.gte]: from } : {}),
+      ...(to ? { [Op.lte]: to } : {}),
+    }
+  }
 
   return ImportedDie.findAndCountAll({
     where,

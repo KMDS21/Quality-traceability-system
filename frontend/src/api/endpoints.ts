@@ -102,6 +102,7 @@ export const importedDiesApi = {
     unwrap<ImportedDie>(api.post("/imported-dies", payload)),
   update: (id: number, payload: Record<string, unknown>) =>
     unwrap<ImportedDie>(api.patch(`/imported-dies/${id}`, payload)),
+  remove: (id: number) => unwrap<{ id: number }>(api.delete(`/imported-dies/${id}`)),
 }
 
 export const auditApi = {

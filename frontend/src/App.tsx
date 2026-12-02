@@ -56,10 +56,6 @@ export function App() {
           />
           <Route path="admin/users" element={<AdminResource configKey="users" />} />
           <Route
-            path="admin/imported-dies"
-            element={<AdminResource configKey="importedDies" />}
-          />
-          <Route
             path="admin/audit"
             element={
               <RequireRole role="admin">

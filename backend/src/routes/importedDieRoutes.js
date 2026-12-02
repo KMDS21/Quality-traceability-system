@@ -8,15 +8,15 @@ const router = express.Router()
 
 router.use(authenticate)
 
-// Everyone signed in can read the register; admins and managers may add to it.
+// Everyone signed in can read the register; admins and managers may manage it.
 router.get("/", authorize("admin", "manager"), controller.list)
 router.post("/", authorize("admin", "manager"), validate(importedDieCreate), controller.create)
 router.patch(
   "/:id",
-  authorize("admin"),
+  authorize("admin", "manager"),
   validate(importedDieCreate.partial()),
   controller.update
 )
-router.delete("/:id", authorize("admin"), controller.remove)
+router.delete("/:id", authorize("admin", "manager"), controller.remove)
 
 module.exports = router

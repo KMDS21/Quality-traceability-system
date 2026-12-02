@@ -9,6 +9,8 @@ const list = asyncHandler(async (req, res) => {
     ...pagination,
     search: toText(req.query.search),
     status: toText(req.query.status),
+    from: toText(req.query.from),
+    to: toText(req.query.to),
   })
   res.json({ data: rows, meta: toPageMeta({ ...pagination, total: count }) })
 })
