@@ -28,8 +28,7 @@ dtqs/
 │   ├── src/
 │   │   ├── routes/              # HTTP endpoints, mounted in routes/index.js
 │   │   ├── controllers/         # request/response translation only
-│   │   ├── services/            # business rules and transactions
-│   │   ├── repositories/        # every database query lives here
+│   │   ├── services/            # business rules, transactions and queries
 │   │   ├── models/              # Sequelize models and associations
 │   │   ├── migrations/
 │   │   ├── seeders/             # stages, reasons, demo data
@@ -64,15 +63,16 @@ dtqs/
 | Data | Neon PostgreSQL + `models/`, `migrations/` | Tables, foreign keys, unique constraints, indexes | Contain business decisions |
 
 Inside the application tier the call direction is one-way:
-`routes → controllers → services → repositories → models`. Controllers never
-query Sequelize, repositories never decide rules, and services own the
-transaction boundary for the stage action.
+`routes → controllers → services → models`. Controllers translate HTTP and
+validate input, services own the business rules, the transaction boundaries and
+every Sequelize query, and the models describe the tables.
 
 ### 2.2 Branch strategy
 
-`main` holds the documents and the backend. All presentation work happens on the
-`frontend` branch and is wired to the API at integration time, so neither side
-blocks the other while it is being built.
+`main` holds the documents. The application tier is built on the `backend`
+branch and the presentation tier on the `frontend` branch; both are wired
+together and merged at integration time, so neither side blocks the other while
+it is being built.
 
 ---
 

@@ -1,19 +1,19 @@
 # DTQS API — application and data tiers
 
 Express API for the Die Traceability & Quality Tracking System. This folder is
-the middle tier: HTTP routes and controllers, business services, repositories,
-Sequelize models and PostgreSQL migrations.
+the middle tier: HTTP routes and controllers, business services with their
+queries, Sequelize models and PostgreSQL migrations.
 
 ## Three-tier layout
 
 | Tier | Where | Responsibility |
 |---|---|---|
 | Presentation | `../frontend` (separate branch) | React screens, forms, routing |
-| Application | `src/routes`, `src/controllers`, `src/services` | HTTP handling, business rules, transactions |
-| Data | `src/repositories`, `src/models`, `src/migrations`, PostgreSQL | Persistence and constraints |
+| Application | `src/routes`, `src/controllers`, `src/services` | HTTP handling, business rules, transactions, queries |
+| Data | `src/models`, `src/migrations`, PostgreSQL | Persistence and constraints |
 
-Controllers never query Sequelize directly. Services own the rules and the
-transaction boundaries. Repositories own every query.
+Controllers never query Sequelize directly. Services own the rules, the
+transaction boundaries and the queries; models only describe the tables.
 
 ## Scripts
 

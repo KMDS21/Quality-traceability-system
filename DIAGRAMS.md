@@ -136,8 +136,7 @@ flowchart LR
 
     subgraph A["Application tier<br/>Express on Render"]
         R["Routes"] --> C["Controllers"]
-        C --> S["Services<br/>rules + transactions"]
-        S --> RP["Repositories"]
+        C --> S["Services<br/>rules, transactions, queries"]
     end
 
     subgraph D["Data tier<br/>Neon PostgreSQL"]
@@ -145,7 +144,7 @@ flowchart LR
     end
 
     CLIENT -->|"REST + JWT over HTTPS"| R
-    RP --> DB
+    S --> DB
     MIG["Migrations + seeders"] --> DB
 
     GH["GitHub repository"] -->|auto deploy| UI
@@ -154,8 +153,8 @@ flowchart LR
 ```
 
 The application tier is strictly one-way: `routes → controllers → services →
-repositories → models`. A controller never runs a query; a repository never
-decides a business rule.
+models`. A controller never runs a query; a service decides every business rule
+and owns the queries it needs.
 
 ---
 
