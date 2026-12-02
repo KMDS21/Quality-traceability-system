@@ -6,6 +6,9 @@ const {
   Supplier,
   Plant,
   DieType,
+  PlateType,
+  ProcessTemplate,
+  ProcessTemplateStage,
   Workstation,
   ProcessStage,
   User,
@@ -15,10 +18,16 @@ const {
 } = require("../models")
 const ApiError = require("../utils/ApiError")
 const auditService = require("./auditService")
+const processTemplateService = require("./processTemplateService")
 const { nextInSequence, assertStageActionAllowed } = require("../domain/jobRules")
 
 const summaryIncludes = [
   { model: DieType, as: "dieType", attributes: ["id", "name"] },
+  {
+    model: PlateType,
+    as: "plateType",
+    attributes: ["id", "name", "dieTypeId", "hasComplexity"],
+  },
   { model: Plant, as: "plant", attributes: ["id", "name", "location"] },
   {
     model: MaterialBatch,
@@ -193,31 +202,55 @@ async function create(payload, actor) {
     const dieType = await DieType.findByPk(payload.dieTypeId, { transaction })
     if (!dieType || !dieType.isActive) throw ApiError.unprocessable("Die type is not available")
 
+    const plateType = await PlateType.findByPk(payload.plateTypeId, { transaction })
+    if (!plateType || !plateType.isActive) {
+      throw ApiError.unprocessable("Plate type is not available")
+    }
+    if (Number(plateType.dieTypeId) !== Number(dieType.id)) {
+      throw ApiError.unprocessable(
+        `Plate type ${plateType.name} does not belong to ${dieType.name}`
+      )
+    }
+
+    const complexity = plateType.hasComplexity ? payload.complexity ?? "none" : "none"
+    if (plateType.hasComplexity && complexity === "none") {
+      throw ApiError.unprocessable(`Choose Simple, Medium or Complex for ${plateType.name}`)
+    }
+    if (!plateType.hasComplexity && complexity !== "none") {
+      throw ApiError.unprocessable(`${plateType.name} has a single process; complexity must be none`)
+    }
+
     const plant = await Plant.findByPk(payload.plantId, { transaction })
     if (!plant || !plant.isActive) throw ApiError.unprocessable("Plant is not available")
 
-    const requested = Array.isArray(payload.stageIds) ? payload.stageIds.map(Number) : []
-    let stages
-    if (requested.length > 0) {
-      if (new Set(requested).size !== requested.length) {
-        throw ApiError.unprocessable("Each stage can appear only once in a job")
-      }
-      const found = await ProcessStage.findAll({ where: { id: requested }, transaction })
-      if (found.length !== requested.length) {
-        throw ApiError.unprocessable("One or more selected stages do not exist")
-      }
-      const inactive = found.find((stage) => !stage.isActive)
-      if (inactive) throw ApiError.unprocessable(`Stage ${inactive.name} is inactive`)
-      const byId = new Map(found.map((stage) => [stage.id, stage]))
-      stages = requested.map((id) => byId.get(id))
-    } else {
-      stages = await ProcessStage.findAll({
-        where: { isActive: true },
-        order: [["orderNo", "ASC"]],
-        transaction,
-      })
+    const template = await ProcessTemplate.findOne({
+      where: { plateTypeId: plateType.id, complexity, isActive: true },
+      include: [
+        {
+          model: ProcessTemplateStage,
+          as: "stages",
+          include: [{ model: ProcessStage, as: "stage" }],
+        },
+      ],
+      transaction,
+    })
+    if (!template || template.stages.length === 0) {
+      const label = [dieType.name, plateType.name, complexity !== "none" ? complexity : null]
+        .filter(Boolean)
+        .join(" / ")
+      throw ApiError.unprocessable(
+        `No process template is configured for ${label}. Set it up in Admin -> Process templates.`
+      )
     }
-    if (stages.length === 0) throw ApiError.unprocessable("No process stages are configured")
+
+    const templateStages = [...template.stages].sort((a, b) => a.orderNo - b.orderNo)
+    const inactive = templateStages.find((row) => !row.stage?.isActive)
+    if (inactive) {
+      throw ApiError.unprocessable(
+        `Stage ${inactive.stage?.name ?? inactive.stageId} in this template is inactive`
+      )
+    }
+    if (templateStages.length === 0) throw ApiError.unprocessable("No process stages are configured")
 
     const jobNo = String(payload.jobNo).trim()
     const duplicate = await Job.findOne({ where: { jobNo }, transaction })
@@ -227,9 +260,12 @@ async function create(payload, actor) {
       {
         jobNo,
         dieTypeId: payload.dieTypeId,
+        plateTypeId: plateType.id,
+        complexity,
+        templateId: template.id,
         plantId: payload.plantId,
         materialBatchId: payload.materialBatchId,
-        currentStageId: stages[0].id,
+        currentStageId: templateStages[0].stageId,
         currentStageStartedAt: new Date(),
         status: "in_progress",
         notes: payload.notes || null,
@@ -239,10 +275,11 @@ async function create(payload, actor) {
     )
 
     await JobStage.bulkCreate(
-      stages.map((stage, index) => ({
+      templateStages.map((row, index) => ({
         jobId: job.id,
-        stageId: stage.id,
+        stageId: row.stageId,
         orderNo: index + 1,
+        plannedHours: row.plannedHours,
       })),
       { transaction }
     )
@@ -256,8 +293,11 @@ async function create(payload, actor) {
         jobNo: job.jobNo,
         materialBatchId: job.materialBatchId,
         dieTypeId: job.dieTypeId,
+        plateTypeId: job.plateTypeId,
+        complexity: job.complexity,
+        templateId: job.templateId,
         plantId: job.plantId,
-        stageIds: stages.map((stage) => stage.id),
+        stageIds: templateStages.map((row) => Number(row.stageId)),
       },
       transaction,
     })
@@ -300,8 +340,17 @@ async function actOnCurrentStage(jobId, payload, actor) {
       transaction,
     })
     const attemptNo = (Number.isFinite(maxAttempt) ? maxAttempt : 0) + 1
-    const completedAt = new Date()
+    const completedAt = payload.completedAt ? new Date(payload.completedAt) : new Date()
+    if (Number.isNaN(completedAt.getTime())) {
+      throw ApiError.unprocessable("Finish time is not a valid date")
+    }
     const startedAt = job.currentStageStartedAt || job.createdAt || completedAt
+    if (completedAt.getTime() < new Date(startedAt).getTime()) {
+      throw ApiError.unprocessable("Finish time cannot be before the stage started")
+    }
+    if (completedAt.getTime() > Date.now() + 5 * 60 * 1000) {
+      throw ApiError.unprocessable("Finish time cannot be in the future")
+    }
 
     await JobStageLog.create(
       {
@@ -403,14 +452,17 @@ async function update(id, payload, actor) {
 }
 
 async function listForFilterOptions() {
-  const [batches, dieTypes, plants, stages] = await Promise.all([
+  const [batches, plateTypes, plants, stages, templates] = await Promise.all([
     MaterialBatch.findAll({
       where: { status: "active" },
       include: [{ model: Supplier, as: "supplier", attributes: ["id", "name"] }],
       order: [["materialType", "ASC"], ["id", "ASC"]],
       limit: 100,
     }),
-    DieType.findAll({ where: { isActive: true }, order: [["name", "ASC"]], limit: 100 }),
+    PlateType.findAll({
+      where: { isActive: true },
+      order: [["sortOrder", "ASC"], ["name", "ASC"]],
+    }),
     Plant.findAll({ where: { isActive: true }, order: [["name", "ASC"]], limit: 100 }),
     ProcessStage.findAll({
       where: { isActive: true },
@@ -419,8 +471,19 @@ async function listForFilterOptions() {
         { model: Workstation, as: "workstation", attributes: ["id", "name", "location"] },
       ],
     }),
+    processTemplateService.listForOptions(),
   ])
-  return { batches, dieTypes, plants, stages }
+
+  // Only die types that actually have plates can be used for production jobs.
+  const dieTypeIds = [...new Set(plateTypes.map((plate) => Number(plate.dieTypeId)))]
+  const dieTypes = dieTypeIds.length
+    ? await DieType.findAll({
+        where: { id: { [Op.in]: dieTypeIds }, isActive: true },
+        order: [["name", "ASC"]],
+      })
+    : []
+
+  return { batches, dieTypes, plants, plateTypes, templates, stages }
 }
 
 async function updateStageSequence(jobId, payload, actor) {
@@ -429,6 +492,11 @@ async function updateStageSequence(jobId, payload, actor) {
     if (!job) throw ApiError.notFound("Job not found")
     if (job.status !== "in_progress") {
       throw ApiError.conflict("Only in-progress jobs can have their stage sequence changed")
+    }
+    if (job.templateId) {
+      throw ApiError.conflict(
+        "This job follows a fixed process template; its stages cannot be changed"
+      )
     }
 
     const sequence = [...(job.stageSequence ?? [])].sort((a, b) => a.orderNo - b.orderNo)

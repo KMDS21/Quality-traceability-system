@@ -1,6 +1,7 @@
 import { jsPDF } from "jspdf"
 import { autoTable } from "jspdf-autotable"
 import type { Job, ProcessStage, StageLog } from "@/api/types"
+import { formatHours } from "@/lib/format"
 import {
   COLOR,
   PAGE,
@@ -72,9 +73,31 @@ export function jobReportFileName(job: Job): string {
   return `DTQS-${safeJobNo}-${stamp}.pdf`
 }
 
+type StageWithPlan = ProcessStage & { plannedHours?: string | number | null }
+
+function durationMs(log: StageLog | undefined): number | null {
+  if (!log?.startedAt || !log?.completedAt) return null
+  const start = new Date(log.startedAt).getTime()
+  const end = new Date(log.completedAt).getTime()
+  if (Number.isNaN(start) || Number.isNaN(end) || end < start) return null
+  return end - start
+}
+
+function durationLabel(ms: number | null): string {
+  if (ms === null) return "—"
+  if (ms < 60_000) return "<1m"
+  return formatHours(ms / 3_600_000)
+}
+
+function latestForStage(logs: StageLog[], stageId: number): StageLog | undefined {
+  return logs
+    .filter((log) => log.stage?.id === stageId)
+    .sort((a, b) => b.attemptNo - a.attemptNo)[0]
+}
+
 export function buildJobReport(
   job: Job,
-  stages: ProcessStage[],
+  stages: StageWithPlan[],
   generatedAt: Date = new Date()
 ): jsPDF {
   const doc = new jsPDF({ unit: "mm", format: "a4", compress: true })
@@ -158,7 +181,16 @@ export function buildJobReport(
 
   y = 45.5
   paragraph(
-    `${job.dieType?.name ?? "—"} · ${job.plant?.name ?? "—"}`,
+    [
+      job.dieType?.name ?? "—",
+      job.plateType?.name,
+      job.complexity && job.complexity !== "none"
+        ? job.complexity.charAt(0).toUpperCase() + job.complexity.slice(1)
+        : null,
+      job.plant?.name ?? "—",
+    ]
+      .filter(Boolean)
+      .join(" · "),
     { size: 9 }
   )
 
@@ -217,20 +249,31 @@ export function buildJobReport(
 
   const assetFields: Array<[string, string]> = [
     ["Die type", job.dieType?.name ?? "—"],
+    ["Plate type", job.plateType?.name ?? "—"],
+    [
+      "Complexity",
+      job.complexity && job.complexity !== "none"
+        ? job.complexity.charAt(0).toUpperCase() + job.complexity.slice(1)
+        : "Single process",
+    ],
     ["Plant", job.plant?.name ?? "—"],
     ["Plant location", job.plant?.location ?? "—"],
   ]
   const assetWidth = PAGE.contentWidth / 3
-  assetFields.forEach(([label, value], column) => {
-    const x = PAGE.margin + column * assetWidth
-    text(label.toUpperCase(), x, y, { size: 6.5, color: COLOR.muted, bold: true })
-    const lines = doc.splitTextToSize(clean(value), assetWidth - 4) as string[]
-    doc.setFont("helvetica", "normal")
-    doc.setFontSize(8.5)
-    doc.setTextColor(COLOR.text)
-    doc.text(lines.slice(0, 2), x, y + 4.2)
-  })
-  y += 14
+  for (let index = 0; index < assetFields.length; index += 3) {
+    ensure(11)
+    assetFields.slice(index, index + 3).forEach(([label, value], column) => {
+      const x = PAGE.margin + column * assetWidth
+      text(label.toUpperCase(), x, y, { size: 6.5, color: COLOR.muted, bold: true })
+      const lines = doc.splitTextToSize(clean(value), assetWidth - 4) as string[]
+      doc.setFont("helvetica", "normal")
+      doc.setFontSize(8.5)
+      doc.setTextColor(COLOR.text)
+      doc.text(lines.slice(0, 2), x, y + 4.2)
+    })
+    y += 11
+  }
+  y += 3
 
   /* ------------------------------------------------------------------ */
   /* Progress                                                            */
@@ -283,6 +326,35 @@ export function buildJobReport(
     y = barY + barHeight + 6
   }
 
+  const plannedTotal = stages.reduce((sum, stage) => sum + (Number(stage.plannedHours) || 0), 0)
+  const actualTotalMs = stages.reduce(
+    (sum, stage) => sum + (durationMs(latestForStage(logs, stage.id)) ?? 0),
+    0
+  )
+  const totalVarianceMs = actualTotalMs - plannedTotal * 3_600_000
+
+  if (plannedTotal > 0 || actualTotalMs > 0) {
+    ensure(8)
+    text(`Planned total ${formatHours(plannedTotal)}`, PAGE.margin, y, { size: 8 })
+    text(
+      `Actual ${durationLabel(actualTotalMs)}${
+        plannedTotal > 0 && actualTotalMs > 0
+          ? totalVarianceMs > 0
+            ? ` · +${durationLabel(totalVarianceMs)} over`
+            : " · on time"
+          : ""
+      }`,
+      PAGE.margin + 70,
+      y,
+      {
+        size: 8,
+        bold: totalVarianceMs > 0,
+        color: totalVarianceMs > 0 ? COLOR.danger : COLOR.text,
+      }
+    )
+    y += 6
+  }
+
   /* ------------------------------------------------------------------ */
   /* Failure                                                             */
   /* ------------------------------------------------------------------ */
@@ -315,19 +387,34 @@ export function buildJobReport(
   /* ------------------------------------------------------------------ */
   sectionTitle("Stage history")
 
-  const body = logs.map((log, index) => [
-    String(index + 1),
-    log.stage?.name ?? "—",
-    log.stage?.workstation?.name ?? "—",
-    log.result === "pass" ? "Pass" : "Fail",
-    String(log.attemptNo),
-    log.performer?.name ?? "—",
-    formatCompact(log.startedAt),
-    formatCompact(log.completedAt),
-    log.failReason
-      ? `${log.failReason.name}${log.failNote ? `: ${log.failNote}` : ""}`
-      : "—",
-  ])
+  const planById = new Map(
+    stages.map((stage) => [stage.id, Number(stage.plannedHours) || 0])
+  )
+  const overRows = new Set<number>()
+
+  const body = logs.map((log, index) => {
+    const planned = log.stage?.id ? planById.get(log.stage.id) ?? 0 : 0
+    const ms = durationMs(log)
+    const varianceMs = ms !== null && planned > 0 ? ms - planned * 3_600_000 : null
+    if (varianceMs !== null && varianceMs > 0) overRows.add(index)
+    return [
+      String(index + 1),
+      log.stage?.name ?? "—",
+      log.result === "pass" ? "Pass" : "Fail",
+      log.performer?.name ?? "—",
+      formatCompact(log.completedAt),
+      planned > 0 ? formatHours(planned) : "—",
+      durationLabel(ms),
+      varianceMs === null
+        ? "—"
+        : varianceMs > 0
+          ? `+${durationLabel(varianceMs)} over`
+          : "On time",
+      log.failReason
+        ? `${log.failReason.name}${log.failNote ? `: ${log.failNote}` : ""}`
+        : "—",
+    ]
+  })
 
   if (body.length === 0) {
     paragraph("No stage actions have been recorded yet.", { size: 8.5, color: COLOR.muted })
@@ -336,8 +423,27 @@ export function buildJobReport(
     autoTable(doc, {
       startY: y,
       margin: { left: PAGE.margin, right: PAGE.margin, top: 22, bottom: 20 },
-      head: [["#", "Stage", "Workstation", "Result", "Try", "Performed by", "Started", "Completed", "Fail reason"]],
+      head: [
+        ["#", "Stage", "Result", "Performed by", "Completed", "Planned", "Actual", "Variance", "Fail reason"],
+      ],
       body,
+      foot: [
+        [
+          "",
+          "Total",
+          "",
+          "",
+          "",
+          formatHours(plannedTotal),
+          durationLabel(actualTotalMs),
+          plannedTotal > 0 && actualTotalMs > 0
+            ? totalVarianceMs > 0
+              ? `+${durationLabel(totalVarianceMs)} over`
+              : "On time"
+            : "—",
+          "",
+        ],
+      ],
       theme: "grid",
       styles: {
         font: "helvetica",
@@ -354,24 +460,44 @@ export function buildJobReport(
         fontStyle: "bold",
         fontSize: 7.5,
       },
+      footStyles: {
+        fillColor: COLOR.zebra,
+        textColor: COLOR.text,
+        fontStyle: "bold",
+        fontSize: 7.5,
+      },
       alternateRowStyles: { fillColor: COLOR.zebra },
       columnStyles: {
-        0: { cellWidth: 8, halign: "center" },
-        1: { cellWidth: 27 },
-        2: { cellWidth: 26 },
-        3: { cellWidth: 14 },
-        4: { cellWidth: 8, halign: "center" },
-        5: { cellWidth: 25 },
-        6: { cellWidth: 25 },
-        7: { cellWidth: 25 },
-        8: { cellWidth: 22 },
+        0: { cellWidth: 7, halign: "center" },
+        1: { cellWidth: 30 },
+        2: { cellWidth: 13 },
+        3: { cellWidth: 25 },
+        4: { cellWidth: 22 },
+        5: { cellWidth: 16 },
+        6: { cellWidth: 16 },
+        7: { cellWidth: 22 },
+        8: { cellWidth: 25 },
       },
       rowPageBreak: "avoid",
       didParseCell: (data) => {
-        if (data.section !== "body" || data.column.index !== 3) return
-        const value = String(data.cell.raw)
-        data.cell.styles.textColor = value === "Pass" ? COLOR.success : COLOR.danger
-        data.cell.styles.fontStyle = "bold"
+        if (data.section !== "body") return
+        if (overRows.has(data.row.index)) {
+          data.cell.styles.fillColor = COLOR.dangerFill
+        }
+        if (data.column.index === 2) {
+          const value = String(data.cell.raw)
+          data.cell.styles.textColor = value === "Pass" ? COLOR.success : COLOR.danger
+          data.cell.styles.fontStyle = "bold"
+        }
+        if (data.column.index === 7) {
+          const value = String(data.cell.raw)
+          data.cell.styles.textColor = value.startsWith("+")
+            ? COLOR.danger
+            : value === "On time"
+              ? COLOR.success
+              : COLOR.text
+          data.cell.styles.fontStyle = value !== "—" ? "bold" : "normal"
+        }
       },
     })
 
@@ -398,6 +524,10 @@ export function buildJobReport(
   return doc
 }
 
-export function downloadJobReport(job: Job, stages: ProcessStage[], generatedAt?: Date): void {
+export function downloadJobReport(
+  job: Job,
+  stages: StageWithPlan[],
+  generatedAt?: Date
+): void {
   buildJobReport(job, stages, generatedAt).save(jobReportFileName(job))
 }

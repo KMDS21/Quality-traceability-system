@@ -11,7 +11,9 @@ import type {
   JobOptions,
   MaterialBatch,
   Plant,
+  PlateType,
   ProcessStage,
+  ProcessTemplate,
   ReasonFailure,
   StageFailure,
   Supplier,
@@ -77,6 +79,7 @@ export const resourcesApi = {
   suppliers: () => list<Supplier>("/suppliers", { limit: 100 }),
   plants: () => list<Plant>("/plants", { limit: 100 }),
   batches: () => list<MaterialBatch>("/batches", { limit: 100 }),
+  plateTypes: () => unwrap<PlateType[]>(api.get("/plate-types")),
   workstations: () => list<Workstation>("/workstations", { limit: 100 }),
   dieTypes: () => list<DieType>("/die-types", { limit: 100 }),
   stages: (includeInactive = false) =>
@@ -96,6 +99,14 @@ export const usersApi = {
   create: (payload: Record<string, unknown>) => unwrap<User>(api.post("/users", payload)),
   update: (id: number, payload: Record<string, unknown>) =>
     unwrap<User>(api.patch(`/users/${id}`, payload)),
+}
+
+export const processTemplatesApi = {
+  list: (params?: Record<string, unknown>) =>
+    unwrap<ProcessTemplate[]>(api.get("/process-templates", { params })),
+  save: (payload: Record<string, unknown>) =>
+    unwrap<ProcessTemplate>(api.put("/process-templates", payload)),
+  remove: (id: number) => unwrap<{ id: number }>(api.delete(`/process-templates/${id}`)),
 }
 
 export const importedDiesApi = {

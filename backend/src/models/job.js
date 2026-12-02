@@ -8,6 +8,13 @@ module.exports = (sequelize) => {
       id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
       jobNo: { type: DataTypes.STRING(80), allowNull: false, unique: true },
       dieTypeId: { type: DataTypes.INTEGER, allowNull: false },
+      plateTypeId: { type: DataTypes.INTEGER, allowNull: true },
+      complexity: {
+        type: DataTypes.ENUM("none", "simple", "medium", "complex"),
+        allowNull: false,
+        defaultValue: "none",
+      },
+      templateId: { type: DataTypes.INTEGER, allowNull: true },
       plantId: { type: DataTypes.INTEGER, allowNull: false },
       materialBatchId: { type: DataTypes.INTEGER, allowNull: false },
       currentStageId: { type: DataTypes.INTEGER, allowNull: true },

@@ -28,6 +28,36 @@ export interface DieType {
   isActive: boolean
 }
 
+export type Complexity = "none" | "simple" | "medium" | "complex"
+
+export interface PlateType {
+  id: number
+  dieTypeId: number
+  name: string
+  hasComplexity: boolean
+  sortOrder: number
+  isActive: boolean
+  dieType?: Pick<DieType, "id" | "name">
+}
+
+export interface ProcessTemplateStage {
+  id: number
+  templateId: number
+  stageId: number
+  orderNo: number
+  plannedHours: string | number
+  stage?: ProcessStage
+}
+
+export interface ProcessTemplate {
+  id: number
+  plateTypeId: number
+  complexity: Complexity
+  isActive: boolean
+  plateType?: PlateType
+  stages: ProcessTemplateStage[]
+}
+
 export interface Workstation {
   id: number
   name: string
@@ -55,6 +85,7 @@ export interface JobStage {
   jobId: number
   stageId: number
   orderNo: number
+  plannedHours?: string | number | null
   stage: ProcessStage
 }
 
@@ -91,6 +122,9 @@ export interface Job {
   createdAt: string
   batch: MaterialBatch
   dieType: DieType
+  plateType?: PlateType | null
+  complexity?: Complexity
+  templateId?: number | null
   plant: Plant
   creator: { id: number; name: string }
   logs?: StageLog[]
@@ -101,6 +135,8 @@ export interface JobOptions {
   batches: MaterialBatch[]
   dieTypes: DieType[]
   plants: Plant[]
+  plateTypes: PlateType[]
+  templates: ProcessTemplate[]
   stages: ProcessStage[]
 }
 

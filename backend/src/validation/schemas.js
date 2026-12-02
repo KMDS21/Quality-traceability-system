@@ -51,6 +51,29 @@ const dieTypeCreate = z.object({
   isActive: z.boolean().optional(),
 })
 
+const complexity = z.enum(["none", "simple", "medium", "complex"])
+
+const plateTypeCreate = z.object({
+  dieTypeId: id,
+  name: z.string().trim().min(1).max(80),
+  hasComplexity: z.boolean().optional(),
+  sortOrder: z.coerce.number().int().optional(),
+  isActive: z.boolean().optional(),
+})
+
+const processTemplateUpsert = z.object({
+  plateTypeId: id,
+  complexity: complexity.default("none"),
+  stages: z
+    .array(
+      z.object({
+        stageId: id,
+        plannedHours: z.coerce.number().positive().max(1000),
+      })
+    )
+    .min(1, "Add at least one stage"),
+})
+
 const stageCreate = z.object({
   name: z.string().trim().min(2).max(160),
   orderNo: z.coerce.number().int().positive().optional(),
@@ -76,9 +99,10 @@ const workstationCreate = z.object({
 const jobCreate = z.object({
   jobNo: z.string().trim().min(1).max(80),
   dieTypeId: id,
+  plateTypeId: id,
+  complexity: complexity.optional(),
   plantId: id,
   materialBatchId: id,
-  stageIds: z.array(id).min(1).optional(),
   notes: z.string().trim().max(2000).optional().nullable(),
 })
 
@@ -86,6 +110,7 @@ const jobAction = z.object({
   result: z.enum(["pass", "fail"]),
   failReasonId: optionalId,
   note: z.string().trim().max(2000).optional().nullable(),
+  completedAt: z.string().trim().optional().nullable(),
 })
 
 const jobUpdate = z.object({
@@ -119,6 +144,9 @@ module.exports = {
   plantCreate,
   batchCreate,
   dieTypeCreate,
+  complexity,
+  plateTypeCreate,
+  processTemplateUpsert,
   stageCreate,
   stageReorder,
   failReasonCreate,

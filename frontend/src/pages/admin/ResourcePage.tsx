@@ -55,6 +55,7 @@ export interface ResourceField {
   requiredOnEdit?: boolean
   createOnly?: boolean
   defaultValue?: string
+  defaultChecked?: boolean
   options?: { value: string; label: string }[]
   optionsFrom?: "suppliers" | "plants" | "workstations" | "dieTypes"
   creatableFrom?: "workstations"
@@ -64,7 +65,7 @@ export interface ResourceField {
 export interface ResourceColumn {
   key: string
   label: string
-  format?: "date" | "boolean" | "capitalize"
+  format?: "date" | "boolean" | "capitalize" | "yesNo"
 }
 
 export interface ResourceConfig {
@@ -106,6 +107,7 @@ function renderCell(row: Row, column: ResourceColumn) {
     const text = String(value).replace(/_/g, " ")
     return text.charAt(0).toUpperCase() + text.slice(1)
   }
+  if (column.format === "yesNo") return value ? "Yes" : "No"
   return String(value)
 }
 
@@ -181,7 +183,7 @@ export function ResourcePage({ config }: { config: ResourceConfig }) {
   const defaults = useMemo(() => {
     const value: FormState = {}
     config.fields.forEach((field) => {
-      if (field.type === "checkbox") value[field.name] = true
+      if (field.type === "checkbox") value[field.name] = field.defaultChecked ?? true
       else if (field.defaultValue) value[field.name] = field.defaultValue
       else if (field.name === "status") value[field.name] = "active"
       else if (field.name === "role") value[field.name] = "manager"

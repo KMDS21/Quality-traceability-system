@@ -1,5 +1,5 @@
 const sequelize = require("../config/database")
-const { ProcessStage, Workstation, Job, JobStage, JobStageLog } = require("../models")
+const { ProcessStage, Workstation, Job, JobStage, JobStageLog, ProcessTemplateStage } = require("../models")
 const ApiError = require("../utils/ApiError")
 const auditService = require("./auditService")
 
@@ -112,6 +112,13 @@ async function remove(id, actor) {
     if (active > 0) {
       throw ApiError.conflict(
         "A job is currently at this stage. Finish or move that job before deleting it."
+      )
+    }
+
+    const templates = await ProcessTemplateStage.count({ where: { stageId: id }, transaction })
+    if (templates > 0) {
+      throw ApiError.conflict(
+        "This stage is used by process templates. Remove it from those templates first."
       )
     }
 

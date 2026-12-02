@@ -32,6 +32,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Label } from "@/components/ui/label"
+import { Input } from "@/components/ui/input"
 import {
   Select,
   SelectContent,
@@ -42,7 +43,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton"
 import { Textarea } from "@/components/ui/textarea"
 import { StatusBadge } from "@/components/StatusBadge"
-import { formatDateTime, titleCase } from "@/lib/format"
+import { formatDateTime, formatDuration, formatHours, titleCase } from "@/lib/format"
 import {
   ArrowDown,
   ArrowUp,
@@ -66,6 +67,25 @@ function latestLog(logs: StageLog[] | undefined, stageId: number): StageLog | un
     .sort((a, b) => b.attemptNo - a.attemptNo)[0]
 }
 
+/** Date -> value for <input type="datetime-local"> in the browser's timezone. */
+function toLocalInput(value?: string | Date | null): string {
+  if (!value) return ""
+  const date = value instanceof Date ? value : new Date(value)
+  if (Number.isNaN(date.getTime())) return ""
+  const pad = (part: number) => String(part).padStart(2, "0")
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(
+    date.getHours()
+  )}:${pad(date.getMinutes())}`
+}
+
+function actualMs(log: StageLog | undefined): number | null {
+  if (!log?.startedAt || !log?.completedAt) return null
+  const start = new Date(log.startedAt).getTime()
+  const end = new Date(log.completedAt).getTime()
+  if (Number.isNaN(start) || Number.isNaN(end) || end < start) return null
+  return end - start
+}
+
 export function JobDetailPage() {
   const { id } = useParams()
   const [job, setJob] = useState<Job | null>(null)
@@ -77,6 +97,8 @@ export function JobDetailPage() {
   const [failOpen, setFailOpen] = useState(false)
   const [failReasonId, setFailReasonId] = useState("")
   const [failNote, setFailNote] = useState("")
+  const [finishAt, setFinishAt] = useState("")
+  const [now, setNow] = useState(() => Date.now())
   const [exporting, setExporting] = useState(false)
   const [editOpen, setEditOpen] = useState(false)
   const [editStageIds, setEditStageIds] = useState<number[]>([])
@@ -111,8 +133,31 @@ export function JobDetailPage() {
     if (!job?.stageSequence?.length) return []
     return [...job.stageSequence]
       .sort((a, b) => a.orderNo - b.orderNo)
-      .map((entry) => ({ ...entry.stage, orderNo: entry.orderNo }))
+      .map((entry) => ({ ...entry.stage, orderNo: entry.orderNo, plannedHours: entry.plannedHours }))
   }, [job])
+
+  const plannedTotalHours = useMemo(
+    () => orderedStages.reduce((sum, stage) => sum + (Number(stage.plannedHours) || 0), 0),
+    [orderedStages]
+  )
+
+  const actualTotalMs = useMemo(() => {
+    if (!job) return 0
+    return orderedStages.reduce((sum, stage) => {
+      const log = latestLog(job.logs, stage.id)
+      return sum + (actualMs(log) ?? 0)
+    }, 0)
+  }, [job, orderedStages])
+
+  const actualTotalHours = actualTotalMs / 3_600_000
+  const totalVariance = actualTotalHours - plannedTotalHours
+
+  // Keep the live timer of the current stage moving.
+  useEffect(() => {
+    if (job?.status !== "in_progress") return
+    const timer = window.setInterval(() => setNow(Date.now()), 30_000)
+    return () => window.clearInterval(timer)
+  }, [job?.status])
 
   const sequenceRows = useMemo(
     () => [...(job?.stageSequence ?? [])].sort((a, b) => a.orderNo - b.orderNo),
@@ -193,6 +238,16 @@ export function JobDetailPage() {
     }
   }
 
+  const openPass = () => {
+    setFinishAt(toLocalInput(new Date()))
+    setConfirmPass(true)
+  }
+
+  const openFail = () => {
+    setFinishAt(toLocalInput(new Date()))
+    setFailOpen(true)
+  }
+
   const act = async (result: "pass" | "fail") => {
     if (!job) return
     setActing(true)
@@ -201,12 +256,14 @@ export function JobDetailPage() {
         result,
         failReasonId: result === "fail" ? Number(failReasonId) : null,
         note: result === "fail" ? failNote || null : null,
+        completedAt: finishAt ? new Date(finishAt).toISOString() : undefined,
       })
       setJob(updated)
       setConfirmPass(false)
       setFailOpen(false)
       setFailReasonId("")
       setFailNote("")
+      setFinishAt("")
       toast.success(result === "pass" ? "Stage passed" : "Job marked as failed")
     } catch (caught) {
       toast.error(apiError(caught))
@@ -249,7 +306,10 @@ export function JobDetailPage() {
             <StatusBadge status={job.status} />
           </div>
           <p className="text-sm text-muted-foreground">
-            {job.dieType?.name} · {job.plant?.name} · created by {job.creator?.name}
+            {job.dieType?.name}
+            {job.plateType ? ` · ${job.plateType.name}` : ""}
+            {job.complexity && job.complexity !== "none" ? ` · ${titleCase(job.complexity)}` : ""}
+            {job.plant ? ` · ${job.plant.name}` : ""} · created by {job.creator?.name}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -262,7 +322,7 @@ export function JobDetailPage() {
               Trace
             </Link>
           </Button>
-          {job.status === "in_progress" && (
+          {job.status === "in_progress" && !job.templateId && (
             <Button variant="outline" onClick={openEditStages}>
               <Pencil className="mr-2 size-4" />
               Edit stages
@@ -335,9 +395,49 @@ export function JobDetailPage() {
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
+          <div className="grid gap-3 rounded-md border bg-muted/30 p-3 sm:grid-cols-3">
+            <div>
+              <p className="text-xs text-muted-foreground uppercase">Planned total</p>
+              <p className="text-sm font-semibold">{formatHours(plannedTotalHours)}</p>
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground uppercase">Actual so far</p>
+              <p className="text-sm font-semibold">
+                {actualTotalMs > 0 ? formatDuration(actualTotalMs) : "—"}
+              </p>
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground uppercase">Variance</p>
+              <p
+                className={`text-sm font-semibold ${
+                  totalVariance > 0 ? "text-red-600" : "text-emerald-600"
+                }`}
+              >
+                {actualTotalMs > 0 && plannedTotalHours > 0
+                  ? totalVariance > 0
+                    ? `+${formatDuration(totalVariance * 3_600_000)} over`
+                    : "On time"
+                  : "—"}
+              </p>
+            </div>
+          </div>
+
           {orderedStages.map((stage) => {
             const log = latestLog(job.logs, stage.id)
             const isCurrent = currentId === stage.id
+            const planned = Number(stage.plannedHours)
+            const hasPlan =
+              stage.plannedHours !== null &&
+              stage.plannedHours !== undefined &&
+              stage.plannedHours !== ""
+            const elapsed = actualMs(log)
+            const overMs =
+              elapsed !== null && hasPlan ? elapsed - planned * 3_600_000 : null
+            const liveMs =
+              isCurrent && job.currentStageStartedAt
+                ? Math.max(0, now - new Date(job.currentStageStartedAt).getTime())
+                : null
+            const liveOver = liveMs !== null && hasPlan && liveMs > planned * 3_600_000
 
             return (
               <div
@@ -410,6 +510,42 @@ export function JobDetailPage() {
                       ) : (
                         <p className="mt-1 text-xs text-muted-foreground">Not started</p>
                       )}
+                      <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                        {hasPlan && (
+                          <span className="text-muted-foreground">
+                            Planned {formatHours(planned)}
+                          </span>
+                        )}
+                        {elapsed !== null && (
+                          <span>Actual {formatDuration(elapsed)}</span>
+                        )}
+                        {overMs !== null && (
+                          <span
+                            className={
+                              overMs > 0
+                                ? "font-medium text-red-600"
+                                : "font-medium text-emerald-600"
+                            }
+                          >
+                            {overMs > 0
+                              ? `+${formatDuration(overMs)} over`
+                              : "On time"}
+                          </span>
+                        )}
+                        {liveMs !== null && (
+                          <span
+                            className={
+                              liveOver
+                                ? "font-medium text-red-600"
+                                : "text-muted-foreground"
+                            }
+                          >
+                            Elapsed {formatDuration(liveMs)}
+                            {hasPlan ? ` of ${formatHours(planned)}` : ""}
+                            {liveOver ? " · over plan" : ""}
+                          </span>
+                        )}
+                      </div>
                     </div>
                   </div>
 
@@ -418,7 +554,7 @@ export function JobDetailPage() {
                       <Button
                         size="lg"
                         className="min-w-28 bg-emerald-600 hover:bg-emerald-700"
-                        onClick={() => setConfirmPass(true)}
+                        onClick={openPass}
                         disabled={acting}
                       >
                         Pass
@@ -427,7 +563,7 @@ export function JobDetailPage() {
                         size="lg"
                         variant="destructive"
                         className="min-w-28"
-                        onClick={() => setFailOpen(true)}
+                        onClick={openFail}
                         disabled={acting}
                       >
                         Fail
@@ -450,6 +586,20 @@ export function JobDetailPage() {
               and the log cannot be edited afterwards.
             </AlertDialogDescription>
           </AlertDialogHeader>
+          <div className="space-y-2">
+            <Label htmlFor="pass-finish">Finished at</Label>
+            <Input
+              id="pass-finish"
+              type="datetime-local"
+              value={finishAt}
+              min={toLocalInput(job.currentStageStartedAt)}
+              max={toLocalInput(new Date())}
+              onChange={(event) => setFinishAt(event.target.value)}
+            />
+            <p className="text-xs text-muted-foreground">
+              Stage time is finish time minus the stage start.
+            </p>
+          </div>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={acting}>Cancel</AlertDialogCancel>
             <AlertDialogAction
@@ -496,6 +646,17 @@ export function JobDetailPage() {
                 value={failNote}
                 onChange={(event) => setFailNote(event.target.value)}
                 placeholder="What was observed?"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="fail-finish">Finished at</Label>
+              <Input
+                id="fail-finish"
+                type="datetime-local"
+                value={finishAt}
+                min={toLocalInput(job.currentStageStartedAt)}
+                max={toLocalInput(new Date())}
+                onChange={(event) => setFinishAt(event.target.value)}
               />
             </div>
           </div>

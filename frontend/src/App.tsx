@@ -11,6 +11,7 @@ import { ReportsPage } from "@/pages/ReportsPage"
 import { ImportedDiesPage } from "@/pages/ImportedDiesPage"
 import { AuditPage } from "@/pages/AuditPage"
 import { ResourcePage } from "@/pages/admin/ResourcePage"
+import { ProcessTemplatesPage } from "@/pages/admin/ProcessTemplatesPage"
 import { resourceConfigs } from "@/pages/admin/resourceConfigs"
 
 function AdminResource({ configKey }: { configKey: keyof typeof resourceConfigs }) {
@@ -50,6 +51,15 @@ export function App() {
           <Route path="admin/batches" element={<AdminResource configKey="batches" />} />
           <Route path="admin/stages" element={<AdminResource configKey="stages" />} />
           <Route path="admin/die-types" element={<AdminResource configKey="dieTypes" />} />
+          <Route path="admin/plate-types" element={<AdminResource configKey="plateTypes" />} />
+          <Route
+            path="admin/process-templates"
+            element={
+              <RequireRole role="admin">
+                <ProcessTemplatesPage />
+              </RequireRole>
+            }
+          />
           <Route
             path="admin/fail-reasons"
             element={<AdminResource configKey="failReasons" />}

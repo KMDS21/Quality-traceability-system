@@ -37,13 +37,15 @@ import {
 } from "@/components/ui/table"
 import { StatusBadge } from "@/components/StatusBadge"
 import { PulseDot } from "@/components/PulseDot"
-import { formatDate } from "@/lib/format"
-import { ArrowDown, ArrowUp, Eye, Plus, Search, X } from "lucide-react"
+import { formatDate, formatHours, titleCase } from "@/lib/format"
+import { Eye, Plus, Search } from "lucide-react"
 import { toast } from "sonner"
 
 interface JobForm {
   jobNo: string
   dieTypeId: string
+  plateTypeId: string
+  complexity: string
   plantId: string
   materialBatchId: string
   notes: string
@@ -52,10 +54,18 @@ interface JobForm {
 const emptyForm: JobForm = {
   jobNo: "",
   dieTypeId: "",
+  plateTypeId: "",
+  complexity: "none",
   plantId: "",
   materialBatchId: "",
   notes: "",
 }
+
+const COMPLEXITIES = [
+  { value: "simple", label: "Simple" },
+  { value: "medium", label: "Medium" },
+  { value: "complex", label: "Complex" },
+]
 
 export function JobsPage() {
   const navigate = useNavigate()
@@ -71,7 +81,6 @@ export function JobsPage() {
   const [error, setError] = useState<string | null>(null)
   const [open, setOpen] = useState(false)
   const [form, setForm] = useState<JobForm>(emptyForm)
-  const [stageIds, setStageIds] = useState<number[]>([])
   const [saving, setSaving] = useState(false)
 
   const load = useCallback(() => {
@@ -99,11 +108,7 @@ export function JobsPage() {
   useEffect(() => {
     jobsApi
       .options()
-      .then((data) => {
-        setOptions(data)
-        // Start empty — the user builds the sequence with the Add stage picker.
-        setStageIds([])
-      })
+      .then((data) => setOptions(data))
       .catch(() => setOptions(null))
   }, [])
 
@@ -111,30 +116,59 @@ export function JobsPage() {
     !options ||
     options.batches.length === 0 ||
     options.dieTypes.length === 0 ||
-    options.plants.length === 0 ||
-    options.stages.length === 0
+    options.plateTypes.length === 0 ||
+    options.plants.length === 0
 
-  const stageById = useMemo(
-    () => new Map((options?.stages ?? []).map((stage) => [stage.id, stage])),
-    [options]
-  )
-  const allStages = useMemo(
-    () => [...(options?.stages ?? [])].sort((a, b) => a.orderNo - b.orderNo),
-    [options]
-  )
-  const availableStages = useMemo(
-    () => allStages.filter((stage) => !stageIds.includes(stage.id)),
-    [allStages, stageIds]
+  const platesForDie = useMemo(
+    () =>
+      (options?.plateTypes ?? []).filter(
+        (plate) => String(plate.dieTypeId) === form.dieTypeId
+      ),
+    [options, form.dieTypeId]
   )
 
-  const moveStage = (index: number, direction: -1 | 1) => {
-    const target = index + direction
-    if (target < 0 || target >= stageIds.length) return
-    setStageIds((current) => {
-      const next = [...current]
-      ;[next[index], next[target]] = [next[target]!, next[index]!]
-      return next
-    })
+  const selectedPlate = useMemo(
+    () => platesForDie.find((plate) => String(plate.id) === form.plateTypeId),
+    [platesForDie, form.plateTypeId]
+  )
+
+  const needsComplexity = Boolean(selectedPlate?.hasComplexity)
+
+  const template = useMemo(() => {
+    if (!options || !form.plateTypeId) return undefined
+    const complexity = needsComplexity ? form.complexity : "none"
+    return options.templates.find(
+      (item) =>
+        String(item.plateTypeId) === form.plateTypeId && item.complexity === complexity
+    )
+  }, [options, form.plateTypeId, form.complexity, needsComplexity])
+
+  const templateStages = useMemo(
+    () => [...(template?.stages ?? [])].sort((a, b) => a.orderNo - b.orderNo),
+    [template]
+  )
+
+  const templateHours = useMemo(
+    () => templateStages.reduce((sum, row) => sum + (Number(row.plannedHours) || 0), 0),
+    [templateStages]
+  )
+
+  const changeDieType = (value: string) => {
+    setForm((current) => ({
+      ...current,
+      dieTypeId: value,
+      plateTypeId: "",
+      complexity: "none",
+    }))
+  }
+
+  const changePlateType = (value: string) => {
+    const plate = platesForDie.find((item) => String(item.id) === value)
+    setForm((current) => ({
+      ...current,
+      plateTypeId: value,
+      complexity: plate?.hasComplexity ? "simple" : "none",
+    }))
   }
 
   const submit = async (event: FormEvent) => {
@@ -144,15 +178,15 @@ export function JobsPage() {
       const job = await jobsApi.create({
         jobNo: form.jobNo,
         dieTypeId: Number(form.dieTypeId),
+        plateTypeId: Number(form.plateTypeId),
+        complexity: needsComplexity ? form.complexity : "none",
         plantId: Number(form.plantId),
         materialBatchId: Number(form.materialBatchId),
-        stageIds,
         notes: form.notes || null,
       })
       toast.success(`Job ${job.jobNo} created`)
       setOpen(false)
       setForm(emptyForm)
-      setStageIds([])
       navigate(`/jobs/${job.id}`)
     } catch (caught) {
       toast.error(apiError(caught))
@@ -181,15 +215,15 @@ export function JobsPage() {
             <DialogHeader>
               <DialogTitle>Create a job</DialogTitle>
               <DialogDescription>
-                Enter the job details on the left and build the stage sequence on the right.
-                The raw material cannot be changed later.
+                Pick the die, plate and complexity. The job copies that plate's standard stages
+                and hours, and they stay fixed. The raw material cannot be changed later.
               </DialogDescription>
             </DialogHeader>
             {needsSetup && (
               <Alert>
                 <AlertDescription>
-                  Add at least one plant, die type and raw material first (Admin → Plants, Die
-                  types, Raw material).
+                  Add at least one plant, die type, plate type and raw material first (Admin →
+                  Plants, Die types, Plate types, Raw material).
                 </AlertDescription>
               </Alert>
             )}
@@ -202,82 +236,125 @@ export function JobsPage() {
                     </span>
                     <p className="text-sm font-semibold">Job details</p>
                   </div>
-              <div className="space-y-2">
-                <Label htmlFor="jobNo">Job number</Label>
-                <Input
-                  id="jobNo"
-                  required
-                  value={form.jobNo}
-                  onChange={(event) => setForm({ ...form, jobNo: event.target.value })}
-                  placeholder="JOB-2041"
-                />
-              </div>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="space-y-2">
-                  <Label>Die type</Label>
-                  <Select
-                    value={form.dieTypeId}
-                    onValueChange={(value) => setForm({ ...form, dieTypeId: value })}
-                  >
-                    <SelectTrigger>
-                      <SelectValue placeholder="Select" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {options?.dieTypes.map((item) => (
-                        <SelectItem key={item.id} value={String(item.id)}>
-                          {item.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="space-y-2">
-                  <Label>Plant</Label>
-                  <Select
-                    value={form.plantId}
-                    onValueChange={(value) => setForm({ ...form, plantId: value })}
-                  >
-                    <SelectTrigger>
-                      <SelectValue placeholder="Select" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {options?.plants.map((item) => (
-                        <SelectItem key={item.id} value={String(item.id)}>
-                          {item.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-              <div className="space-y-2">
-                <Label>Raw material</Label>
-                <Select
-                  value={form.materialBatchId}
-                  onValueChange={(value) => setForm({ ...form, materialBatchId: value })}
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select an active raw material" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {options?.batches.map((batch) => (
-                      <SelectItem key={batch.id} value={String(batch.id)}>
-                        {batch.materialType}
-                        {batch.supplier?.name ? ` — ${batch.supplier.name}` : ""}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="notes">Notes (optional)</Label>
-                <Textarea
-                  id="notes"
-                  rows={5}
-                  value={form.notes}
-                  onChange={(event) => setForm({ ...form, notes: event.target.value })}
-                />
-              </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="jobNo">Job number</Label>
+                    <Input
+                      id="jobNo"
+                      required
+                      value={form.jobNo}
+                      onChange={(event) => setForm({ ...form, jobNo: event.target.value })}
+                      placeholder="JOB-2041"
+                    />
+                  </div>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="space-y-2">
+                      <Label>Die type</Label>
+                      <Select value={form.dieTypeId} onValueChange={changeDieType}>
+                        <SelectTrigger>
+                          <SelectValue placeholder="Select" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {options?.dieTypes.map((item) => (
+                            <SelectItem key={item.id} value={String(item.id)}>
+                              {item.name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="space-y-2">
+                      <Label>Plant</Label>
+                      <Select
+                        value={form.plantId}
+                        onValueChange={(value) => setForm({ ...form, plantId: value })}
+                      >
+                        <SelectTrigger>
+                          <SelectValue placeholder="Select" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {options?.plants.map((item) => (
+                            <SelectItem key={item.id} value={String(item.id)}>
+                              {item.name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </div>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="space-y-2">
+                      <Label>Plate type</Label>
+                      <Select
+                        value={form.plateTypeId}
+                        onValueChange={changePlateType}
+                        disabled={!form.dieTypeId}
+                      >
+                        <SelectTrigger>
+                          <SelectValue
+                            placeholder={form.dieTypeId ? "Select" : "Choose a die type"}
+                          />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {platesForDie.map((item) => (
+                            <SelectItem key={item.id} value={String(item.id)}>
+                              {item.name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="space-y-2">
+                      <Label>Complexity</Label>
+                      <Select
+                        value={needsComplexity ? form.complexity : ""}
+                        onValueChange={(value) => setForm({ ...form, complexity: value })}
+                        disabled={!needsComplexity}
+                      >
+                        <SelectTrigger>
+                          <SelectValue
+                            placeholder={
+                              selectedPlate ? "Single process" : "Choose a plate type"
+                            }
+                          />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {COMPLEXITIES.map((item) => (
+                            <SelectItem key={item.value} value={item.value}>
+                              {item.label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </div>
+                  <div className="space-y-2">
+                    <Label>Raw material</Label>
+                    <Select
+                      value={form.materialBatchId}
+                      onValueChange={(value) => setForm({ ...form, materialBatchId: value })}
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder="Select an active raw material" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {options?.batches.map((batch) => (
+                          <SelectItem key={batch.id} value={String(batch.id)}>
+                            {batch.materialType}
+                            {batch.supplier?.name ? ` — ${batch.supplier.name}` : ""}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="notes">Notes (optional)</Label>
+                    <Textarea
+                      id="notes"
+                      rows={4}
+                      value={form.notes}
+                      onChange={(event) => setForm({ ...form, notes: event.target.value })}
+                    />
+                  </div>
                 </div>
 
                 <div className="space-y-3">
@@ -286,129 +363,86 @@ export function JobsPage() {
                       <span className="grid size-6 place-items-center rounded bg-primary/10 text-xs font-semibold text-primary">
                         2
                       </span>
-                      <p className="text-sm font-semibold">Stage sequence</p>
+                      <p className="text-sm font-semibold">Process stages</p>
                     </div>
-                    <span className="text-xs text-muted-foreground">
-                      {stageIds.length} {stageIds.length === 1 ? "stage" : "stages"}
-                    </span>
+                    {template && (
+                      <span className="text-xs text-muted-foreground">
+                        {templateStages.length}{" "}
+                        {templateStages.length === 1 ? "stage" : "stages"} ·{" "}
+                        {formatHours(templateHours)}
+                      </span>
+                    )}
                   </div>
-                  <p className="text-xs text-muted-foreground">
-                    Click Add stage to pick from the configured stages, then use the arrows to
-                    set the order.
-                  </p>
-                  <div className="max-h-[26rem] overflow-y-auto rounded-md border">
-                  {stageIds.length === 0 ? (
-                    <p className="p-3 text-sm text-muted-foreground">Add at least one stage.</p>
+
+                  {!form.plateTypeId ? (
+                    <p className="rounded-md border border-dashed p-6 text-center text-sm text-muted-foreground">
+                      Choose a die type and plate type to see its standard stages.
+                    </p>
+                  ) : !template ? (
+                    <Alert variant="destructive">
+                      <AlertDescription>
+                        No process template is set up for this plate
+                        {needsComplexity ? ` at ${form.complexity} complexity` : ""}. Ask an
+                        admin to configure it in Admin → Process templates.
+                      </AlertDescription>
+                    </Alert>
                   ) : (
-                    stageIds.map((id, index) => {
-                      const stage = stageById.get(id)
-                      return (
-                        <div
-                          key={id}
-                          className="flex items-center gap-2 border-b px-2 py-1.5 last:border-b-0"
-                        >
-                          <span className="w-5 shrink-0 text-xs text-muted-foreground">
-                            {index + 1}.
-                          </span>
-                          <div className="min-w-0 flex-1">
-                            <p className="truncate text-sm font-medium">
-                              {stage?.name ?? `Stage ${id}`}
-                            </p>
-                            <p className="truncate text-[11px] text-muted-foreground">
-                              {stage?.workstation?.name ?? "No workstation"}
-                              {stage?.isActive === false ? " · inactive" : ""}
-                            </p>
+                    <>
+                      <p className="text-xs text-muted-foreground">
+                        Copied from the plate template. The order and hours are fixed for this
+                        job.
+                      </p>
+                      <div className="max-h-[26rem] overflow-y-auto rounded-md border">
+                        {templateStages.map((row, index) => (
+                          <div
+                            key={row.id}
+                            className="flex items-center gap-2 border-b px-2 py-1.5 last:border-b-0"
+                          >
+                            <span className="w-5 shrink-0 text-xs text-muted-foreground">
+                              {index + 1}.
+                            </span>
+                            <div className="min-w-0 flex-1">
+                              <p className="truncate text-sm font-medium">
+                                {row.stage?.name ?? `Stage ${row.stageId}`}
+                              </p>
+                              <p className="truncate text-[11px] text-muted-foreground">
+                                {row.stage?.workstation?.name ?? "No workstation"}
+                              </p>
+                            </div>
+                            <span className="text-xs font-medium">
+                              {formatHours(row.plannedHours)}
+                            </span>
                           </div>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            className="size-7"
-                            disabled={index === 0}
-                            onClick={() => moveStage(index, -1)}
-                            aria-label="Move up"
-                          >
-                            <ArrowUp className="size-3.5" />
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            className="size-7"
-                            disabled={index === stageIds.length - 1}
-                            onClick={() => moveStage(index, 1)}
-                            aria-label="Move down"
-                          >
-                            <ArrowDown className="size-3.5" />
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            className="size-7 text-muted-foreground hover:text-destructive"
-                            onClick={() =>
-                              setStageIds((current) =>
-                                current.filter((value) => value !== id)
-                              )
-                            }
-                            aria-label="Remove"
-                          >
-                            <X className="size-3.5" />
-                          </Button>
+                        ))}
+                        <div className="flex items-center justify-between bg-muted/50 px-2 py-2 text-xs font-semibold">
+                          <span>Planned total</span>
+                          <span>{formatHours(templateHours)}</span>
                         </div>
-                      )
-                    })
+                      </div>
+                    </>
                   )}
                 </div>
-                <Select
-                                  value=""
-                                  onValueChange={(value) =>
-                                    setStageIds((current) => [...current, Number(value)])
-                                  }
-                                  disabled={availableStages.length === 0}
-                                >
-                                  <SelectTrigger className="w-full">
-                                    <span className="flex items-center gap-2 text-sm">
-                                      <Plus className="size-4" />
-                                      {availableStages.length === 0 ? "All stages added" : "Add stage"}
-                                    </span>
-                                  </SelectTrigger>
-                                  <SelectContent position="popper" align="start" className="max-h-80">
-                                    {allStages.map((stage) => {
-                                      const added = stageIds.includes(stage.id)
-                                      return (
-                                        <SelectItem key={stage.id} value={String(stage.id)} disabled={added}>
-                                          {stage.orderNo}. {stage.name}
-                                          {stage.workstation ? ` · ${stage.workstation.name}` : ""}
-                                          {added ? " (added)" : ""}
-                                        </SelectItem>
-                                      )
-                                    })}
-                                  </SelectContent>
-                                </Select>
-                                {stageIds.length === 0 && (
-                                  <p className="text-xs text-destructive">Add at least one stage.</p>
-                                )}
-                              </div>
-                                </div>
-                              <DialogFooter>
-                                <Button type="button" variant="outline" onClick={() => setOpen(false)}>
-                                  Cancel
-                                </Button>
-                                <Button
-                                  type="submit"
-                                  disabled={
-                                    saving ||
-                                    !form.jobNo ||
-                                    !form.dieTypeId ||
-                                    !form.plantId ||
-                                    !form.materialBatchId ||
-                                    stageIds.length === 0
-                                  }
-                                >
-                                  {saving ? "Creating..." : "Create job"}
-                                </Button>
-                              </DialogFooter>
+              </div>
+              <DialogFooter>
+                <Button type="button" variant="outline" onClick={() => setOpen(false)}>
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  disabled={
+                    saving ||
+                    !form.jobNo ||
+                    !form.dieTypeId ||
+                    !form.plateTypeId ||
+                    (needsComplexity && form.complexity === "none") ||
+                    !form.plantId ||
+                    !form.materialBatchId ||
+                    !template
+                  }
+                >
+                  {saving ? "Creating..." : "Create job"}
+                </Button>
+              </DialogFooter>
             </form>
           </DialogContent>
         </Dialog>
@@ -522,7 +556,19 @@ export function JobsPage() {
                         {job.batch?.supplier?.name}
                       </p>
                     </TableCell>
-                    <TableCell className="hidden md:table-cell">{job.dieType?.name}</TableCell>
+                    <TableCell className="hidden md:table-cell">
+                      <p className="text-sm">{job.dieType?.name}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {[
+                          job.plateType?.name,
+                          job.complexity && job.complexity !== "none"
+                            ? titleCase(job.complexity)
+                            : null,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ") || "—"}
+                      </p>
+                    </TableCell>
                     <TableCell className="hidden lg:table-cell">
                       {job.status === "in_progress" && job.currentStage ? (
                         <span className="flex items-center gap-2">

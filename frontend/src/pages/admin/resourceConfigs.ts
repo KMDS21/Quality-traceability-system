@@ -141,6 +141,40 @@ export const resourceConfigs: Record<string, ResourceConfig> = {
     fields: [{ name: "name", label: "Name", required: true }, activeField],
   },
 
+  plateTypes: {
+    title: "Plate types",
+    description: "The plates that make up each die type. Only Solid Die and Hollow Mandrel vary by complexity.",
+    path: "/plate-types",
+    array: true,
+    deletable: true,
+    deleteWarning:
+      "Deleting a plate type also removes its process templates. Jobs that use it must be deleted first.",
+    columns: [
+      { key: "dieType.name", label: "Die type" },
+      { key: "name", label: "Plate" },
+      { key: "hasComplexity", label: "Complexity", format: "yesNo" },
+      { key: "isActive", label: "Status", format: "boolean" },
+    ],
+    fields: [
+      {
+        name: "dieTypeId",
+        label: "Die type",
+        type: "select",
+        required: true,
+        requiredOnEdit: true,
+        optionsFrom: "dieTypes",
+      },
+      { name: "name", label: "Plate name", required: true, placeholder: "e.g. Mandrel" },
+      {
+        name: "hasComplexity",
+        label: "Has Simple / Medium / Complex variants",
+        type: "checkbox",
+        defaultChecked: false,
+      },
+      activeField,
+    ],
+  },
+
   failReasons: {
     title: "Fail reasons",
     description: "Categories required whenever a stage is marked Fail.",

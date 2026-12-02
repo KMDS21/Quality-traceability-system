@@ -4,6 +4,7 @@ import { useSearchParams } from "react-router-dom"
 import { resourcesApi, traceApi } from "@/api/endpoints"
 import { apiError } from "@/api/client"
 import type {
+  JobStage,
   MaterialBatch,
   StageLog,
   Supplier,
@@ -43,45 +44,81 @@ import {
 } from "@/components/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { StatusBadge } from "@/components/StatusBadge"
-import { formatDate, formatDateTime, formatRate, titleCase } from "@/lib/format"
+import { formatDate, formatDateTime, formatDuration, formatHours, formatRate, titleCase } from "@/lib/format"
 import { Search } from "lucide-react"
 
-function StageHistory({ stages }: { stages: StageLog[] }) {
+function StageHistory({
+  stages,
+  sequence,
+}: {
+  stages: StageLog[]
+  sequence?: JobStage[]
+}) {
   if (stages.length === 0) {
     return <p className="text-sm text-muted-foreground">No stage actions recorded yet.</p>
   }
+  const planById = new Map(
+    (sequence ?? []).map((row) => [Number(row.stageId), Number(row.plannedHours) || 0])
+  )
   return (
     <ol className="space-y-3">
-      {stages.map((log) => (
-        <li key={log.id} className="rounded-lg border p-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="font-medium">
-              {log.stage?.orderNo}. {log.stage?.name}
+      {stages.map((log) => {
+        const planned = log.stage?.id ? planById.get(log.stage.id) ?? 0 : 0
+        const start = log.startedAt ? new Date(log.startedAt).getTime() : NaN
+        const end = log.completedAt ? new Date(log.completedAt).getTime() : NaN
+        const elapsed =
+          Number.isFinite(start) && Number.isFinite(end) && end >= start ? end - start : null
+        const overMs = elapsed !== null && planned > 0 ? elapsed - planned * 3_600_000 : null
+        return (
+          <li key={log.id} className="rounded-lg border p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="font-medium">
+                {log.stage?.orderNo}. {log.stage?.name}
+              </p>
+              <Badge
+                variant="outline"
+                className={
+                  log.result === "pass"
+                    ? "border-emerald-600 text-emerald-700"
+                    : "border-red-600 text-red-700"
+                }
+              >
+                {titleCase(log.result)}
+              </Badge>
+            </div>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {log.performer?.name} · {formatDateTime(log.completedAt)}
+              {log.attemptNo > 1 ? ` · attempt ${log.attemptNo}` : ""}
+              {log.stage?.workstation?.name ? ` · ${log.stage.workstation.name}` : ""}
             </p>
-            <Badge
-              variant="outline"
-              className={
-                log.result === "pass"
-                  ? "border-emerald-600 text-emerald-700"
-                  : "border-red-600 text-red-700"
-              }
-            >
-              {titleCase(log.result)}
-            </Badge>
-          </div>
-          <p className="mt-1 text-xs text-muted-foreground">
-            {log.performer?.name} · {formatDateTime(log.completedAt)}
-            {log.attemptNo > 1 ? ` · attempt ${log.attemptNo}` : ""}
-            {log.stage?.workstation?.name ? ` · ${log.stage.workstation.name}` : ""}
-          </p>
-          {log.failReason && (
-            <p className="mt-1 text-sm text-red-700 dark:text-red-300">
-              {log.failReason.name}
-              {log.failNote ? ` — ${log.failNote}` : ""}
-            </p>
-          )}
-        </li>
-      ))}
+            {(planned > 0 || elapsed !== null) && (
+              <p className="mt-1 flex flex-wrap gap-x-3 text-xs">
+                {planned > 0 && (
+                  <span className="text-muted-foreground">Planned {formatHours(planned)}</span>
+                )}
+                {elapsed !== null && <span>Actual {formatDuration(elapsed)}</span>}
+                {overMs !== null && (
+                  <span
+                    className={
+                      overMs > 0
+                        ? "font-medium text-red-600"
+                        : "font-medium text-emerald-600"
+                    }
+                  >
+                    {overMs > 0 ? `+${formatDuration(overMs)} over` : "On time"}
+                  </span>
+                )}
+              </p>
+            )}
+            {log.failReason && (
+              <p className="mt-1 text-sm text-red-700 dark:text-red-300">
+                {log.failReason.name}
+                {log.failNote ? ` — ${log.failNote}` : ""}
+              </p>
+            )}
+          </li>
+        )
+      })}
     </ol>
   )
 }
@@ -327,7 +364,10 @@ export function TracePage() {
                   <CardDescription>Who did what, and when.</CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <StageHistory stages={jobResult.stages} />
+                  <StageHistory
+                    stages={jobResult.stages}
+                    sequence={jobResult.job.stageSequence}
+                  />
                 </CardContent>
               </Card>
             </>
