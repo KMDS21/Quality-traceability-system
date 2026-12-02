@@ -1,0 +1,103 @@
+import { api } from "./client"
+import type {
+  ApiList,
+  AuditLog,
+  BatchFailure,
+  DashboardData,
+  DieType,
+  FailReason,
+  ImportedDie,
+  Job,
+  JobOptions,
+  Plant,
+  ProcessStage,
+  ReasonFailure,
+  StageFailure,
+  Supplier,
+  SupplierFailure,
+  TraceBatch,
+  TraceJob,
+  TraceSupplier,
+  User,
+} from "./types"
+
+async function unwrap<T>(request: Promise<{ data: { data: T } }>): Promise<T> {
+  const response = await request
+  return response.data.data
+}
+
+async function list<T>(path: string, params?: Record<string, unknown>): Promise<ApiList<T>> {
+  const response = await api.get<ApiList<T>>(path, { params })
+  return response.data
+}
+
+export const authApi = {
+  login: (email: string, password: string) =>
+    unwrap<{ token: string; user: User }>(api.post("/auth/login", { email, password })),
+  me: () => unwrap<{ user: User }>(api.get("/auth/me")).then((data) => data.user),
+  changePassword: (currentPassword: string, newPassword: string) =>
+    unwrap<{ changed: boolean }>(api.patch("/auth/password", { currentPassword, newPassword })),
+}
+
+export const jobsApi = {
+  list: (params: Record<string, unknown>) => list<Job>("/jobs", params),
+  get: (id: number | string) => unwrap<Job>(api.get(`/jobs/${id}`)),
+  options: () => unwrap<JobOptions>(api.get("/jobs/options")),
+  create: (payload: Record<string, unknown>) => unwrap<Job>(api.post("/jobs", payload)),
+  act: (id: number | string, payload: Record<string, unknown>) =>
+    unwrap<Job>(api.post(`/jobs/${id}/stages/current`, payload)),
+  update: (id: number | string, payload: Record<string, unknown>) =>
+    unwrap<Job>(api.patch(`/jobs/${id}`, payload)),
+}
+
+export const traceApi = {
+  job: (jobNo: string) => unwrap<TraceJob>(api.get(`/trace/job/${encodeURIComponent(jobNo)}`)),
+  batch: (batchNo: string) =>
+    unwrap<TraceBatch>(api.get(`/trace/batch/${encodeURIComponent(batchNo)}`)),
+  supplier: (id: number) => unwrap<TraceSupplier>(api.get(`/trace/supplier/${id}`)),
+}
+
+export const reportsApi = {
+  supplierFailure: (params: Record<string, unknown>) =>
+    unwrap<SupplierFailure[]>(api.get("/reports/supplier-failure", { params })),
+  batchFailure: (params: Record<string, unknown>) =>
+    unwrap<BatchFailure[]>(api.get("/reports/batch-failure", { params })),
+  stageFailure: (params: Record<string, unknown>) =>
+    unwrap<StageFailure[]>(api.get("/reports/stage-failure", { params })),
+  reasons: (params: Record<string, unknown>) =>
+    unwrap<ReasonFailure[]>(api.get("/reports/reasons", { params })),
+  dashboard: () => unwrap<DashboardData>(api.get("/reports/dashboard")),
+}
+
+export const resourcesApi = {
+  suppliers: () => list<Supplier>("/suppliers", { limit: 100 }),
+  plants: () => list<Plant>("/plants", { limit: 100 }),
+  dieTypes: () => list<DieType>("/die-types", { limit: 100 }),
+  stages: (includeInactive = false) =>
+    unwrap<ProcessStage[]>(api.get("/stages", { params: { includeInactive } })),
+  failReasons: () => unwrap<FailReason[]>(api.get("/fail-reasons")),
+  list: <T>(path: string, params?: Record<string, unknown>) => list<T>(path, params),
+  create: <T>(path: string, payload: Record<string, unknown>) =>
+    unwrap<T>(api.post(path, payload)),
+  update: <T>(path: string, id: number, payload: Record<string, unknown>) =>
+    unwrap<T>(api.patch(`${path}/${id}`, payload)),
+}
+
+export const usersApi = {
+  list: (params: Record<string, unknown>) => list<User>("/users", params),
+  create: (payload: Record<string, unknown>) => unwrap<User>(api.post("/users", payload)),
+  update: (id: number, payload: Record<string, unknown>) =>
+    unwrap<User>(api.patch(`/users/${id}`, payload)),
+}
+
+export const importedDiesApi = {
+  list: (params: Record<string, unknown>) => list<ImportedDie>("/imported-dies", params),
+  create: (payload: Record<string, unknown>) =>
+    unwrap<ImportedDie>(api.post("/imported-dies", payload)),
+  update: (id: number, payload: Record<string, unknown>) =>
+    unwrap<ImportedDie>(api.patch(`/imported-dies/${id}`, payload)),
+}
+
+export const auditApi = {
+  list: (params: Record<string, unknown>) => list<AuditLog>("/audit-logs", params),
+}
