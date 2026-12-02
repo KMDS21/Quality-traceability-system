@@ -113,20 +113,20 @@ export const resourceConfigs: Record<string, ResourceConfig> = {
 
   stages: {
     title: "Process stages",
-    description: "The production sequence. Used stages are deactivated, never deleted.",
+    description: "The stages a job can run. Used stages can be deactivated instead.",
     path: "/stages",
     array: true,
-    reorderable: true,
+    deletable: true,
+    deleteWarning:
+      "Deleting a stage removes it from every job's sequence and deletes its recorded stage actions.",
     params: { includeInactive: true },
     columns: [
-      { key: "orderNo", label: "Order" },
       { key: "name", label: "Stage" },
       { key: "workstation.name", label: "Workstation" },
       { key: "isActive", label: "Status", format: "boolean" },
     ],
     fields: [
       { name: "name", label: "Name", required: true },
-      { name: "orderNo", label: "Order number", type: "number" },
       {
         name: "workstationId",
         label: "Workstation",
