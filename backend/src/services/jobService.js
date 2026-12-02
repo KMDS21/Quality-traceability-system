@@ -19,7 +19,7 @@ const { nextInSequence, assertStageActionAllowed } = require("../domain/jobRules
 
 const summaryIncludes = [
   { model: DieType, as: "dieType", attributes: ["id", "name"] },
-  { model: Plant, as: "plant", attributes: ["id", "name"] },
+  { model: Plant, as: "plant", attributes: ["id", "name", "location"] },
   {
     model: MaterialBatch,
     as: "batch",

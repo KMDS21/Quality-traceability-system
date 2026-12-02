@@ -158,7 +158,7 @@ export function buildJobReport(
 
   y = 45.5
   paragraph(
-    `${job.dieType?.name ?? "—"} · Plant ${job.plant?.name ?? "—"}`,
+    `${job.dieType?.name ?? "—"} · ${job.plant?.name ?? "—"}`,
     { size: 9 }
   )
 
@@ -219,6 +219,28 @@ export function buildJobReport(
   y += 3
 
   /* ------------------------------------------------------------------ */
+  /* Die & plant                                                         */
+  /* ------------------------------------------------------------------ */
+  sectionTitle("Die & plant")
+
+  const assetFields: Array<[string, string]> = [
+    ["Die type", job.dieType?.name ?? "—"],
+    ["Plant", job.plant?.name ?? "—"],
+    ["Plant location", job.plant?.location ?? "—"],
+  ]
+  const assetWidth = PAGE.contentWidth / 3
+  assetFields.forEach(([label, value], column) => {
+    const x = PAGE.margin + column * assetWidth
+    text(label.toUpperCase(), x, y, { size: 6.5, color: COLOR.muted, bold: true })
+    const lines = doc.splitTextToSize(clean(value), assetWidth - 4) as string[]
+    doc.setFont("helvetica", "normal")
+    doc.setFontSize(8.5)
+    doc.setTextColor(COLOR.text)
+    doc.text(lines.slice(0, 2), x, y + 4.2)
+  })
+  y += 14
+
+  /* ------------------------------------------------------------------ */
   /* Progress                                                            */
   /* ------------------------------------------------------------------ */
   sectionTitle("Stage progress")
@@ -226,7 +248,8 @@ export function buildJobReport(
   text(`${progress.passed} of ${progress.total} stages passed`, PAGE.margin, y, {
     size: 8.5,
   })
-  text(`${progress.percent}%`, PAGE.width - PAGE.margin, y, {
+  const barWidth = 104
+  text(`${progress.percent}%`, PAGE.margin + barWidth, y, {
     size: 8.5,
     bold: true,
     align: "right",
@@ -235,38 +258,38 @@ export function buildJobReport(
   const barY = y + 2.4
   const barHeight = 4
   doc.setFillColor(COLOR.border)
-  doc.roundedRect(PAGE.margin, barY, PAGE.contentWidth, barHeight, 2, 2, "F")
+  doc.roundedRect(PAGE.margin, barY, barWidth, barHeight, 2, 2, "F")
   if (progress.percent > 0) {
     doc.setFillColor(COLOR.primary)
     doc.roundedRect(
       PAGE.margin,
       barY,
-      Math.max(4, (PAGE.contentWidth * progress.percent) / 100),
+      Math.max(4, (barWidth * progress.percent) / 100),
       barHeight,
       2,
       2,
       "F"
     )
   }
-  y = barY + barHeight + 6
 
-  const currentStageId = job.status === "in_progress" ? job.currentStage?.id : undefined
+  // The stages themselves, plain and unmarked, alongside the bar.
   if (stages.length > 0) {
-    const markers = stages.map((stage) => {
-      const result = progress.results.get(stage.id)
-      const marker =
-        result === "pass"
-          ? "PASS"
-          : result === "fail"
-            ? "FAIL"
-            : stage.id === currentStageId
-              ? "NOW"
-              : "PENDING"
-      return `[${marker}] ${stage.name}`
-    })
-    paragraph(markers.join(" · "), { size: 8, color: COLOR.text })
+    const listX = PAGE.margin + barWidth + 6
+    const listWidth = PAGE.contentWidth - barWidth - 6
+    doc.setFont("helvetica", "normal")
+    doc.setFontSize(7.5)
+    doc.setTextColor(COLOR.muted)
+    const lines = doc.splitTextToSize(
+      clean(stages.map((stage) => stage.name).join(" · ")),
+      listWidth
+    ) as string[]
+    const lineHeight = 3.4
+    lines.forEach((line, index) => doc.text(line, listX, y + index * lineHeight))
+    const listBottom = y + Math.max(0, lines.length - 1) * lineHeight
+    y = Math.max(barY + barHeight, listBottom) + 6
+  } else {
+    y = barY + barHeight + 6
   }
-  y += 3
 
   /* ------------------------------------------------------------------ */
   /* Failure                                                             */
@@ -370,27 +393,6 @@ export function buildJobReport(
   sectionTitle("Job description")
   paragraph(job.notes?.trim() ? job.notes : "No description was added.", { size: 8.5 })
   y += 5
-
-  /* ------------------------------------------------------------------ */
-  /* Sign-off                                                            */
-  /* ------------------------------------------------------------------ */
-  ensure(46)
-  sectionTitle("Sign-off")
-
-  const signatures: Array<[string, string]> = [
-    ["Prepared by", `${job.creator?.name ?? "—"} · Job creator`],
-    ["Checked by", "Name · Date"],
-    ["Approved by", "Name · Date"],
-  ]
-  signatures.forEach(([label, caption], index) => {
-    const x = PAGE.margin + index * 62
-    text(label.toUpperCase(), x, y, { size: 6.5, color: COLOR.muted, bold: true })
-    doc.setDrawColor(COLOR.text)
-    doc.setLineWidth(0.25)
-    doc.line(x, y + 11, x + 50, y + 11)
-    text(caption, x, y + 15.5, { size: 7.5, color: COLOR.muted })
-  })
-  y += 24
 
   /* ------------------------------------------------------------------ */
   /* Page furniture                                                      */
