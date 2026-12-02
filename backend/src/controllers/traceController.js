@@ -1,4 +1,5 @@
 const asyncHandler = require("../utils/asyncHandler")
+const { getPagination } = require("../utils/pagination")
 const traceService = require("../services/traceService")
 
 const job = asyncHandler(async (req, res) => {
@@ -7,7 +8,8 @@ const job = asyncHandler(async (req, res) => {
 })
 
 const batch = asyncHandler(async (req, res) => {
-  const result = await traceService.byBatchNo(req.params.batchNo)
+  const pagination = getPagination(req.query)
+  const result = await traceService.byBatchNo(req.params.batchNo, pagination)
   res.json({ data: result })
 })
 

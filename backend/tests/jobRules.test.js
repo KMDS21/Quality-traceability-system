@@ -1,6 +1,7 @@
 const {
   orderStages,
   nextStageAfter,
+  nextInSequence,
   failureRate,
   assertStageActionAllowed,
 } = require("../src/domain/jobRules")
@@ -23,6 +24,18 @@ describe("job rules", () => {
 
   test("returns null for a stage that is not in the sequence", () => {
     expect(nextStageAfter(stages, 99)).toBeNull()
+  })
+
+  test("follows a job's own stage order, not the global one", () => {
+    const sequence = [
+      { stageId: 2, orderNo: 1 },
+      { stageId: 1, orderNo: 2 },
+      { stageId: 3, orderNo: 3 },
+    ]
+    expect(nextInSequence(sequence, 2).stageId).toBe(1)
+    expect(nextInSequence(sequence, 1).stageId).toBe(3)
+    expect(nextInSequence(sequence, 3)).toBeNull()
+    expect(nextInSequence(sequence, 99)).toBeNull()
   })
 
   test("computes the failure rate over finished jobs only", () => {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import type { FormEvent } from "react"
 import { Link, useNavigate, useSearchParams } from "react-router-dom"
 import { jobsApi } from "@/api/endpoints"
@@ -36,7 +36,9 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { StatusBadge } from "@/components/StatusBadge"
+import { PulseDot } from "@/components/PulseDot"
 import { formatDate } from "@/lib/format"
+import { ArrowDown, ArrowUp, Eye, Plus, Search, X } from "lucide-react"
 import { toast } from "sonner"
 
 interface JobForm {
@@ -61,6 +63,7 @@ export function JobsPage() {
   const [status, setStatus] = useState(searchParams.get("status") ?? "all")
   const [search, setSearch] = useState("")
   const [page, setPage] = useState(1)
+  const [limit, setLimit] = useState(20)
   const [jobs, setJobs] = useState<Job[]>([])
   const [meta, setMeta] = useState<ListMeta | null>(null)
   const [options, setOptions] = useState<JobOptions | null>(null)
@@ -68,6 +71,7 @@ export function JobsPage() {
   const [error, setError] = useState<string | null>(null)
   const [open, setOpen] = useState(false)
   const [form, setForm] = useState<JobForm>(emptyForm)
+  const [stageIds, setStageIds] = useState<number[]>([])
   const [saving, setSaving] = useState(false)
 
   const load = useCallback(() => {
@@ -76,7 +80,7 @@ export function JobsPage() {
     jobsApi
       .list({
         page,
-        limit: 10,
+        limit,
         search: search || undefined,
         status: status === "all" ? undefined : status,
       })
@@ -86,15 +90,52 @@ export function JobsPage() {
       })
       .catch((caught) => setError(apiError(caught)))
       .finally(() => setLoading(false))
-  }, [page, search, status])
+  }, [page, search, status, limit])
 
   useEffect(() => {
     load()
   }, [load])
 
   useEffect(() => {
-    jobsApi.options().then(setOptions).catch(() => setOptions(null))
+    jobsApi
+      .options()
+      .then((data) => {
+        setOptions(data)
+        // Start empty — the user builds the sequence with the Add stage picker.
+        setStageIds([])
+      })
+      .catch(() => setOptions(null))
   }, [])
+
+  const needsSetup =
+    !options ||
+    options.batches.length === 0 ||
+    options.dieTypes.length === 0 ||
+    options.plants.length === 0 ||
+    options.stages.length === 0
+
+  const stageById = useMemo(
+    () => new Map((options?.stages ?? []).map((stage) => [stage.id, stage])),
+    [options]
+  )
+  const allStages = useMemo(
+    () => [...(options?.stages ?? [])].sort((a, b) => a.orderNo - b.orderNo),
+    [options]
+  )
+  const availableStages = useMemo(
+    () => allStages.filter((stage) => !stageIds.includes(stage.id)),
+    [allStages, stageIds]
+  )
+
+  const moveStage = (index: number, direction: -1 | 1) => {
+    const target = index + direction
+    if (target < 0 || target >= stageIds.length) return
+    setStageIds((current) => {
+      const next = [...current]
+      ;[next[index], next[target]] = [next[target]!, next[index]!]
+      return next
+    })
+  }
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
@@ -105,11 +146,13 @@ export function JobsPage() {
         dieTypeId: Number(form.dieTypeId),
         plantId: Number(form.plantId),
         materialBatchId: Number(form.materialBatchId),
+        stageIds,
         notes: form.notes || null,
       })
       toast.success(`Job ${job.jobNo} created`)
       setOpen(false)
       setForm(emptyForm)
+      setStageIds([])
       navigate(`/jobs/${job.id}`)
     } catch (caught) {
       toast.error(apiError(caught))
@@ -129,16 +172,36 @@ export function JobsPage() {
         </div>
         <Dialog open={open} onOpenChange={setOpen}>
           <DialogTrigger asChild>
-            <Button>New job</Button>
+            <Button size="lg" className="gap-2 shadow-sm">
+              <Plus className="size-4" />
+              New job
+            </Button>
           </DialogTrigger>
-          <DialogContent>
+          <DialogContent className="max-h-[92svh] overflow-y-auto sm:max-w-5xl">
             <DialogHeader>
               <DialogTitle>Create a job</DialogTitle>
               <DialogDescription>
-                The job starts at the first active stage. The batch cannot be changed later.
+                Enter the job details on the left and build the stage sequence on the right.
+                The batch cannot be changed later.
               </DialogDescription>
             </DialogHeader>
+            {needsSetup && (
+              <Alert>
+                <AlertDescription>
+                  Add at least one plant, die type and material batch first (Admin → Plants, Die
+                  types, Material batches).
+                </AlertDescription>
+              </Alert>
+            )}
             <form onSubmit={submit} className="space-y-4">
+              <div className="grid gap-6 md:grid-cols-2">
+                <div className="space-y-4">
+                  <div className="flex items-center gap-2 border-b pb-2">
+                    <span className="grid size-6 place-items-center rounded bg-primary/10 text-xs font-semibold text-primary">
+                      1
+                    </span>
+                    <p className="text-sm font-semibold">Job details</p>
+                  </div>
               <div className="space-y-2">
                 <Label htmlFor="jobNo">Job number</Label>
                 <Input
@@ -209,24 +272,142 @@ export function JobsPage() {
                 <Label htmlFor="notes">Notes (optional)</Label>
                 <Textarea
                   id="notes"
+                  rows={5}
                   value={form.notes}
                   onChange={(event) => setForm({ ...form, notes: event.target.value })}
                 />
               </div>
-              <DialogFooter>
-                <Button
-                  type="submit"
-                  disabled={
-                    saving ||
-                    !form.jobNo ||
-                    !form.dieTypeId ||
-                    !form.plantId ||
-                    !form.materialBatchId
-                  }
-                >
-                  {saving ? "Creating…" : "Create job"}
-                </Button>
-              </DialogFooter>
+                </div>
+
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between border-b pb-2">
+                    <div className="flex items-center gap-2">
+                      <span className="grid size-6 place-items-center rounded bg-primary/10 text-xs font-semibold text-primary">
+                        2
+                      </span>
+                      <p className="text-sm font-semibold">Stage sequence</p>
+                    </div>
+                    <span className="text-xs text-muted-foreground">
+                      {stageIds.length} {stageIds.length === 1 ? "stage" : "stages"}
+                    </span>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    Click Add stage to pick from the configured stages, then use the arrows to
+                    set the order.
+                  </p>
+                  <div className="max-h-[26rem] overflow-y-auto rounded-md border">
+                  {stageIds.length === 0 ? (
+                    <p className="p-3 text-sm text-muted-foreground">Add at least one stage.</p>
+                  ) : (
+                    stageIds.map((id, index) => {
+                      const stage = stageById.get(id)
+                      return (
+                        <div
+                          key={id}
+                          className="flex items-center gap-2 border-b px-2 py-1.5 last:border-b-0"
+                        >
+                          <span className="w-5 shrink-0 text-xs text-muted-foreground">
+                            {index + 1}.
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-sm font-medium">
+                              {stage?.name ?? `Stage ${id}`}
+                            </p>
+                            <p className="truncate text-[11px] text-muted-foreground">
+                              {stage?.workstation?.name ?? "No workstation"}
+                              {stage?.isActive === false ? " · inactive" : ""}
+                            </p>
+                          </div>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="size-7"
+                            disabled={index === 0}
+                            onClick={() => moveStage(index, -1)}
+                            aria-label="Move up"
+                          >
+                            <ArrowUp className="size-3.5" />
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="size-7"
+                            disabled={index === stageIds.length - 1}
+                            onClick={() => moveStage(index, 1)}
+                            aria-label="Move down"
+                          >
+                            <ArrowDown className="size-3.5" />
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="size-7 text-muted-foreground hover:text-destructive"
+                            onClick={() =>
+                              setStageIds((current) =>
+                                current.filter((value) => value !== id)
+                              )
+                            }
+                            aria-label="Remove"
+                          >
+                            <X className="size-3.5" />
+                          </Button>
+                        </div>
+                      )
+                    })
+                  )}
+                </div>
+                <Select
+                                  value=""
+                                  onValueChange={(value) =>
+                                    setStageIds((current) => [...current, Number(value)])
+                                  }
+                                  disabled={availableStages.length === 0}
+                                >
+                                  <SelectTrigger className="w-full">
+                                    <span className="flex items-center gap-2 text-sm">
+                                      <Plus className="size-4" />
+                                      {availableStages.length === 0 ? "All stages added" : "Add stage"}
+                                    </span>
+                                  </SelectTrigger>
+                                  <SelectContent position="popper" align="start" className="max-h-80">
+                                    {allStages.map((stage) => {
+                                      const added = stageIds.includes(stage.id)
+                                      return (
+                                        <SelectItem key={stage.id} value={String(stage.id)} disabled={added}>
+                                          {stage.orderNo}. {stage.name}
+                                          {stage.workstation ? ` · ${stage.workstation.name}` : ""}
+                                          {added ? " (added)" : ""}
+                                        </SelectItem>
+                                      )
+                                    })}
+                                  </SelectContent>
+                                </Select>
+                                {stageIds.length === 0 && (
+                                  <p className="text-xs text-destructive">Add at least one stage.</p>
+                                )}
+                              </div>
+                                </div>
+                              <DialogFooter>
+                                <Button type="button" variant="outline" onClick={() => setOpen(false)}>
+                                  Cancel
+                                </Button>
+                                <Button
+                                  type="submit"
+                                  disabled={
+                                    saving ||
+                                    !form.jobNo ||
+                                    !form.dieTypeId ||
+                                    !form.plantId ||
+                                    !form.materialBatchId ||
+                                    stageIds.length === 0
+                                  }
+                                >
+                                  {saving ? "Creating..." : "Create job"}
+                                </Button>
+                              </DialogFooter>
             </form>
           </DialogContent>
         </Dialog>
@@ -269,6 +450,25 @@ export function JobsPage() {
                 </SelectContent>
               </Select>
             </div>
+            <div className="w-28 space-y-1">
+              <Label className="text-xs text-muted-foreground">Per page</Label>
+              <Select
+                value={String(limit)}
+                onValueChange={(value) => {
+                  setPage(1)
+                  setLimit(Number(value))
+                }}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="20">20</SelectItem>
+                  <SelectItem value="50">50</SelectItem>
+                  <SelectItem value="100">100</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
             <Button variant="outline" onClick={() => load()}>
               Refresh
             </Button>
@@ -301,6 +501,7 @@ export function JobsPage() {
                   <TableHead className="hidden md:table-cell">Die type</TableHead>
                   <TableHead className="hidden lg:table-cell">Current stage</TableHead>
                   <TableHead className="hidden sm:table-cell">Created</TableHead>
+                  <TableHead className="text-right">Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -322,10 +523,35 @@ export function JobsPage() {
                     </TableCell>
                     <TableCell className="hidden md:table-cell">{job.dieType?.name}</TableCell>
                     <TableCell className="hidden lg:table-cell">
-                      {job.currentStage?.name ?? "—"}
+                      {job.status === "in_progress" && job.currentStage ? (
+                        <span className="flex items-center gap-2">
+                          <PulseDot className="text-primary" size="size-2" />
+                          <span className="font-medium">{job.currentStage.name}</span>
+                        </span>
+                      ) : (
+                        <span className="text-muted-foreground">
+                          {job.currentStage?.name ?? "—"}
+                        </span>
+                      )}
                     </TableCell>
                     <TableCell className="hidden text-sm text-muted-foreground sm:table-cell">
                       {formatDate(job.createdAt)}
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex justify-end gap-2">
+                        <Button size="sm" variant="outline" asChild>
+                          <Link to={`/jobs/${job.id}`}>
+                            <Eye className="size-4 sm:mr-1.5" />
+                            <span className="hidden sm:inline">View details</span>
+                          </Link>
+                        </Button>
+                        <Button size="sm" variant="outline" asChild>
+                          <Link to={`/trace?job=${encodeURIComponent(job.jobNo)}`}>
+                            <Search className="size-4 sm:mr-1.5" />
+                            <span className="hidden sm:inline">Traceability</span>
+                          </Link>
+                        </Button>
+                      </div>
                     </TableCell>
                   </TableRow>
                 ))}

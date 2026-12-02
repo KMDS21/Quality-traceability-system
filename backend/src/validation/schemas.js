@@ -60,6 +60,7 @@ const dieTypeCreate = z.object({
 const stageCreate = z.object({
   name: z.string().trim().min(2).max(160),
   orderNo: z.coerce.number().int().positive().optional(),
+  workstationId: id,
   isActive: z.boolean().optional(),
 })
 
@@ -72,11 +73,18 @@ const failReasonCreate = z.object({
   isActive: z.boolean().optional(),
 })
 
+const workstationCreate = z.object({
+  name: z.string().trim().min(2).max(160),
+  location: z.string().trim().max(200).optional().nullable(),
+  isActive: z.boolean().optional(),
+})
+
 const jobCreate = z.object({
   jobNo: z.string().trim().min(1).max(80),
   dieTypeId: id,
   plantId: id,
   materialBatchId: id,
+  stageIds: z.array(id).min(1).optional(),
   notes: z.string().trim().max(2000).optional().nullable(),
 })
 
@@ -89,6 +97,11 @@ const jobAction = z.object({
 const jobUpdate = z.object({
   jobNo: z.string().trim().min(1).max(80).optional(),
   notes: z.string().trim().max(2000).optional().nullable(),
+})
+
+const jobStagesUpdate = z.object({
+  stageIds: z.array(id).min(1),
+  reason: z.string().trim().min(3, "Give a reason for the change").max(500),
 })
 
 const importedDieCreate = z.object({
@@ -113,8 +126,10 @@ module.exports = {
   stageCreate,
   stageReorder,
   failReasonCreate,
+  workstationCreate,
   jobCreate,
   jobAction,
   jobUpdate,
+  jobStagesUpdate,
   importedDieCreate,
 }

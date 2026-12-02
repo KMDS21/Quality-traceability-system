@@ -9,8 +9,14 @@ async function byJobNo(jobNo) {
   const job = await jobService.findByJobNo(jobNo.trim(), { withLogs: true })
   if (!job) throw ApiError.notFound(`No job found with number ${jobNo}`)
 
+  const order = new Map(
+    (job.stageSequence ?? []).map((item) => [Number(item.stageId), item.orderNo])
+  )
   const logs = [...job.logs].sort(
-    (a, b) => (a.stage?.orderNo || 0) - (b.stage?.orderNo || 0) || a.attemptNo - b.attemptNo
+    (a, b) =>
+      (order.get(Number(a.stageId)) ?? a.stage?.orderNo ?? 0) -
+        (order.get(Number(b.stageId)) ?? b.stage?.orderNo ?? 0) ||
+      a.attemptNo - b.attemptNo
   )
   const failure = logs.find((log) => log.result === "fail") || null
 
@@ -23,24 +29,34 @@ async function byJobNo(jobNo) {
   }
 }
 
-async function byBatchNo(batchNo) {
+async function byBatchNo(batchNo, { page = 1, limit = 20, offset = 0 } = {}) {
   const batch = await batchService.findByBatchNo(batchNo.trim())
   if (!batch) throw ApiError.notFound(`No batch found with number ${batchNo}`)
 
-  const jobs = await jobService.listByBatch(batch.id)
-  const finished = jobs.filter((job) => ["completed", "failed"].includes(job.status))
-  const failed = finished.filter((job) => job.status === "failed")
+  const [{ jobs, total }, statusCounts] = await Promise.all([
+    jobService.listByBatch(batch.id, { limit, offset }),
+    jobService.countByBatchStatus(batch.id),
+  ])
+  const failed = statusCounts.failed || 0
+  const finished = (statusCounts.completed || 0) + failed
+  const inProgress = statusCounts.in_progress || 0
 
   return {
     batch,
     supplier: batch.supplier,
     jobs,
     summary: {
-      total: jobs.length,
-      finished: finished.length,
-      failed: failed.length,
-      inProgress: jobs.length - finished.length,
-      failureRate: failureRate(failed.length, finished.length),
+      total,
+      finished,
+      failed,
+      inProgress,
+      failureRate: failureRate(failed, finished),
+    },
+    meta: {
+      page,
+      limit,
+      total,
+      totalPages: limit > 0 ? Math.ceil(total / limit) : 0,
     },
   }
 }

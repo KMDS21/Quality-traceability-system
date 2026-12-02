@@ -5,10 +5,12 @@ const Supplier = require("./supplier")(sequelize)
 const Plant = require("./plant")(sequelize)
 const MaterialBatch = require("./materialBatch")(sequelize)
 const DieType = require("./dieType")(sequelize)
+const Workstation = require("./workstation")(sequelize)
 const ProcessStage = require("./processStage")(sequelize)
 const FailReason = require("./failReason")(sequelize)
 const Job = require("./job")(sequelize)
 const JobStageLog = require("./jobStageLog")(sequelize)
+const JobStage = require("./jobStage")(sequelize)
 const ImportedDie = require("./importedDie")(sequelize)
 const AuditLog = require("./auditLog")(sequelize)
 
@@ -30,6 +32,9 @@ Job.belongsTo(DieType, { foreignKey: "dieTypeId", as: "dieType" })
 ProcessStage.hasMany(Job, { foreignKey: "currentStageId", as: "currentJobs" })
 Job.belongsTo(ProcessStage, { foreignKey: "currentStageId", as: "currentStage" })
 
+Workstation.hasMany(ProcessStage, { foreignKey: "workstationId", as: "stages" })
+ProcessStage.belongsTo(Workstation, { foreignKey: "workstationId", as: "workstation" })
+
 User.hasMany(Job, { foreignKey: "createdBy", as: "jobs" })
 Job.belongsTo(User, { foreignKey: "createdBy", as: "creator" })
 
@@ -38,6 +43,11 @@ JobStageLog.belongsTo(Job, { foreignKey: "jobId", as: "job" })
 
 ProcessStage.hasMany(JobStageLog, { foreignKey: "stageId", as: "logs" })
 JobStageLog.belongsTo(ProcessStage, { foreignKey: "stageId", as: "stage" })
+
+Job.hasMany(JobStage, { foreignKey: "jobId", as: "stageSequence" })
+JobStage.belongsTo(Job, { foreignKey: "jobId", as: "job" })
+JobStage.belongsTo(ProcessStage, { foreignKey: "stageId", as: "stage" })
+ProcessStage.hasMany(JobStage, { foreignKey: "stageId", as: "jobStages" })
 
 User.hasMany(JobStageLog, { foreignKey: "performedBy", as: "stageActions" })
 JobStageLog.belongsTo(User, { foreignKey: "performedBy", as: "performer" })
@@ -55,9 +65,11 @@ module.exports = {
   Plant,
   MaterialBatch,
   DieType,
+  Workstation,
   ProcessStage,
   FailReason,
   Job,
+  JobStage,
   JobStageLog,
   ImportedDie,
   AuditLog,

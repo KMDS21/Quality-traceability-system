@@ -13,6 +13,14 @@ function nextStageAfter(stages, currentStageId) {
   return ordered[index + 1] || null
 }
 
+/** Returns the next row in a job's own ordered stage sequence. */
+function nextInSequence(sequence, currentStageId) {
+  const ordered = [...sequence].sort((a, b) => a.orderNo - b.orderNo)
+  const index = ordered.findIndex((item) => Number(item.stageId) === Number(currentStageId))
+  if (index === -1) return null
+  return ordered[index + 1] || null
+}
+
 /** Failure rate as a percentage with one decimal, or null when there is no sample. */
 function failureRate(failed, finished) {
   if (!finished) return null
@@ -35,4 +43,4 @@ function assertStageActionAllowed({ status, result, failReasonId, hasCurrentStag
   }
 }
 
-module.exports = { orderStages, nextStageAfter, failureRate, assertStageActionAllowed }
+module.exports = { orderStages, nextStageAfter, nextInSequence, failureRate, assertStageActionAllowed }

@@ -19,6 +19,7 @@ import type {
   TraceJob,
   TraceSupplier,
   User,
+  Workstation,
 } from "./types"
 
 async function unwrap<T>(request: Promise<{ data: { data: T } }>): Promise<T> {
@@ -46,14 +47,16 @@ export const jobsApi = {
   create: (payload: Record<string, unknown>) => unwrap<Job>(api.post("/jobs", payload)),
   act: (id: number | string, payload: Record<string, unknown>) =>
     unwrap<Job>(api.post(`/jobs/${id}/stages/current`, payload)),
+  updateStages: (id: number | string, payload: Record<string, unknown>) =>
+    unwrap<Job>(api.patch(`/jobs/${id}/stages`, payload)),
   update: (id: number | string, payload: Record<string, unknown>) =>
     unwrap<Job>(api.patch(`/jobs/${id}`, payload)),
 }
 
 export const traceApi = {
   job: (jobNo: string) => unwrap<TraceJob>(api.get(`/trace/job/${encodeURIComponent(jobNo)}`)),
-  batch: (batchNo: string) =>
-    unwrap<TraceBatch>(api.get(`/trace/batch/${encodeURIComponent(batchNo)}`)),
+  batch: (batchNo: string, params?: Record<string, unknown>) =>
+    unwrap<TraceBatch>(api.get(`/trace/batch/${encodeURIComponent(batchNo)}`, { params })),
   supplier: (id: number) => unwrap<TraceSupplier>(api.get(`/trace/supplier/${id}`)),
 }
 
@@ -72,6 +75,7 @@ export const reportsApi = {
 export const resourcesApi = {
   suppliers: () => list<Supplier>("/suppliers", { limit: 100 }),
   plants: () => list<Plant>("/plants", { limit: 100 }),
+  workstations: () => list<Workstation>("/workstations", { limit: 100 }),
   dieTypes: () => list<DieType>("/die-types", { limit: 100 }),
   stages: (includeInactive = false) =>
     unwrap<ProcessStage[]>(api.get("/stages", { params: { includeInactive } })),

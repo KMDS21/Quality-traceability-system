@@ -8,6 +8,7 @@ import { JobsPage } from "@/pages/JobsPage"
 import { JobDetailPage } from "@/pages/JobDetailPage"
 import { TracePage } from "@/pages/TracePage"
 import { ReportsPage } from "@/pages/ReportsPage"
+import { ImportedDiesPage } from "@/pages/ImportedDiesPage"
 import { AuditPage } from "@/pages/AuditPage"
 import { ResourcePage } from "@/pages/admin/ResourcePage"
 import { resourceConfigs } from "@/pages/admin/resourceConfigs"
@@ -38,9 +39,14 @@ export function App() {
           <Route path="jobs/:id" element={<JobDetailPage />} />
           <Route path="trace" element={<TracePage />} />
           <Route path="reports" element={<ReportsPage />} />
+          <Route path="imported-dies" element={<ImportedDiesPage />} />
 
           <Route path="admin/suppliers" element={<AdminResource configKey="suppliers" />} />
           <Route path="admin/plants" element={<AdminResource configKey="plants" />} />
+          <Route
+            path="admin/workstations"
+            element={<AdminResource configKey="workstations" />}
+          />
           <Route path="admin/batches" element={<AdminResource configKey="batches" />} />
           <Route path="admin/stages" element={<AdminResource configKey="stages" />} />
           <Route path="admin/die-types" element={<AdminResource configKey="dieTypes" />} />

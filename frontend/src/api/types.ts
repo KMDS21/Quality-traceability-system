@@ -29,10 +29,19 @@ export interface DieType {
   isActive: boolean
 }
 
+export interface Workstation {
+  id: number
+  name: string
+  location?: string | null
+  isActive: boolean
+}
+
 export interface ProcessStage {
   id: number
   name: string
   orderNo: number
+  workstationId?: number | null
+  workstation?: Workstation | null
   isActive: boolean
 }
 
@@ -40,6 +49,14 @@ export interface FailReason {
   id: number
   name: string
   isActive: boolean
+}
+
+export interface JobStage {
+  id: number
+  jobId: number
+  stageId: number
+  orderNo: number
+  stage: ProcessStage
 }
 
 export interface MaterialBatch {
@@ -83,6 +100,7 @@ export interface Job {
   plant: Plant
   creator: { id: number; name: string }
   logs?: StageLog[]
+  stageSequence?: JobStage[]
 }
 
 export interface JobOptions {
@@ -170,6 +188,12 @@ export interface TraceBatch {
     failed: number
     inProgress: number
     failureRate: number | null
+  }
+  meta: {
+    page: number
+    limit: number
+    total: number
+    totalPages: number
   }
 }
 
