@@ -1,0 +1,192 @@
+import type { ResourceConfig } from "./ResourcePage"
+
+const activeField = {
+  name: "isActive",
+  label: "Active",
+  type: "checkbox" as const,
+}
+
+export const resourceConfigs: Record<string, ResourceConfig> = {
+  suppliers: {
+    title: "Suppliers",
+    description: "The companies whose raw material is traced. Deactivate rather than delete.",
+    path: "/suppliers",
+    searchable: true,
+    columns: [
+      { key: "name", label: "Name" },
+      { key: "contact", label: "Contact" },
+      { key: "notes", label: "Notes" },
+      { key: "isActive", label: "Status", format: "boolean" },
+    ],
+    fields: [
+      { name: "name", label: "Name", required: true },
+      { name: "contact", label: "Contact" },
+      { name: "notes", label: "Notes", type: "textarea" },
+      activeField,
+    ],
+  },
+
+  plants: {
+    title: "Plants",
+    description: "Factory sites where batches are received and jobs run.",
+    path: "/plants",
+    searchable: true,
+    columns: [
+      { key: "name", label: "Name" },
+      { key: "location", label: "Location" },
+      { key: "isActive", label: "Status", format: "boolean" },
+    ],
+    fields: [
+      { name: "name", label: "Name", required: true },
+      { name: "location", label: "Location" },
+      activeField,
+    ],
+  },
+
+  batches: {
+    title: "Material batches",
+    description: "One delivery from one supplier. Batch number is unique per supplier.",
+    path: "/batches",
+    searchable: true,
+    columns: [
+      { key: "batchNo", label: "Batch" },
+      { key: "supplier.name", label: "Supplier" },
+      { key: "materialType", label: "Material" },
+      { key: "status", label: "Status", format: "capitalize" },
+      { key: "receivedDate", label: "Received", format: "date" },
+    ],
+    fields: [
+      {
+        name: "supplierId",
+        label: "Supplier",
+        type: "select",
+        required: true,
+        optionsFrom: "suppliers",
+      },
+      {
+        name: "plantId",
+        label: "Plant",
+        type: "select",
+        required: true,
+        optionsFrom: "plants",
+      },
+      { name: "batchNo", label: "Batch number", required: true },
+      { name: "materialType", label: "Material type", required: true },
+      { name: "receivedDate", label: "Received date", type: "date" },
+      { name: "quantity", label: "Quantity", type: "number" },
+      { name: "unit", label: "Unit", placeholder: "kg" },
+      {
+        name: "status",
+        label: "Status",
+        type: "select",
+        options: [
+          { value: "active", label: "Active" },
+          { value: "quarantined", label: "Quarantined" },
+          { value: "closed", label: "Closed" },
+        ],
+      },
+      { name: "remarks", label: "Remarks", type: "textarea" },
+    ],
+  },
+
+  stages: {
+    title: "Process stages",
+    description: "The production sequence. Used stages are deactivated, never deleted.",
+    path: "/stages",
+    array: true,
+    reorderable: true,
+    params: { includeInactive: true },
+    columns: [
+      { key: "orderNo", label: "Order" },
+      { key: "name", label: "Stage" },
+      { key: "isActive", label: "Status", format: "boolean" },
+    ],
+    fields: [
+      { name: "name", label: "Name", required: true },
+      { name: "orderNo", label: "Order number", type: "number" },
+      activeField,
+    ],
+  },
+
+  dieTypes: {
+    title: "Die types",
+    description: "The products the factory makes from the raw material.",
+    path: "/die-types",
+    searchable: true,
+    columns: [
+      { key: "name", label: "Name" },
+      { key: "isActive", label: "Status", format: "boolean" },
+    ],
+    fields: [{ name: "name", label: "Name", required: true }, activeField],
+  },
+
+  failReasons: {
+    title: "Fail reasons",
+    description: "Categories required whenever a stage is marked Fail.",
+    path: "/fail-reasons",
+    array: true,
+    params: { includeInactive: true },
+    columns: [
+      { key: "name", label: "Reason" },
+      { key: "isActive", label: "Status", format: "boolean" },
+    ],
+    fields: [{ name: "name", label: "Name", required: true }, activeField],
+  },
+
+  users: {
+    title: "Users",
+    description: "Admins manage the system; managers run jobs on the floor.",
+    path: "/users",
+    searchable: true,
+    columns: [
+      { key: "name", label: "Name" },
+      { key: "email", label: "Email" },
+      { key: "role", label: "Role", format: "capitalize" },
+      { key: "isActive", label: "Status", format: "boolean" },
+    ],
+    fields: [
+      { name: "name", label: "Name", required: true },
+      { name: "email", label: "Email", required: true, createOnly: true },
+      {
+        name: "password",
+        label: "Password",
+        type: "password",
+        required: true,
+        requiredOnEdit: false,
+      },
+      {
+        name: "role",
+        label: "Role",
+        type: "select",
+        options: [
+          { value: "manager", label: "Manager" },
+          { value: "admin", label: "Admin" },
+        ],
+      },
+      activeField,
+    ],
+  },
+
+  importedDies: {
+    title: "Imported dies",
+    description: "Dies bought in finished form. They never appear in production analytics.",
+    path: "/imported-dies",
+    searchable: true,
+    columns: [
+      { key: "refNo", label: "Reference" },
+      { key: "dieType", label: "Die type" },
+      { key: "source", label: "Source" },
+      { key: "status", label: "Status", format: "capitalize" },
+      { key: "importDate", label: "Imported", format: "date" },
+    ],
+    fields: [
+      { name: "refNo", label: "Reference number", required: true },
+      { name: "dieType", label: "Die type", required: true },
+      { name: "source", label: "Source or vendor" },
+      { name: "importDate", label: "Import date", type: "date" },
+      { name: "quantity", label: "Quantity", type: "number" },
+      { name: "status", label: "Status", defaultValue: "in_stock", placeholder: "in_stock" },
+      { name: "remarks", label: "Remarks", type: "textarea" },
+    ],
+  },
+}

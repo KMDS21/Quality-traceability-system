@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="DTQS">
+  <rect width="64" height="64" rx="14" fill="#2563eb" />
+  <path
+    d="M15 21h10c8 0 13 4.4 13 11s-5 11-13 11H15V21Zm6 5v12h3.6c4.2 0 6.9-2.3 6.9-6s-2.7-6-6.9-6H21Z"
+    fill="#fff"
+  />
+  <path d="M41 21h16v5h-5.5v17h-5V26H41v-5Z" fill="#fff" opacity=".85" />
+</svg>

@@ -1,0 +1,208 @@
+export type Role = "admin" | "manager"
+
+export interface User {
+  id: number
+  name: string
+  email: string
+  role: Role
+  isActive: boolean
+}
+
+export interface Supplier {
+  id: number
+  name: string
+  contact?: string | null
+  notes?: string | null
+  isActive: boolean
+}
+
+export interface Plant {
+  id: number
+  name: string
+  location?: string | null
+  isActive: boolean
+}
+
+export interface DieType {
+  id: number
+  name: string
+  isActive: boolean
+}
+
+export interface ProcessStage {
+  id: number
+  name: string
+  orderNo: number
+  isActive: boolean
+}
+
+export interface FailReason {
+  id: number
+  name: string
+  isActive: boolean
+}
+
+export interface MaterialBatch {
+  id: number
+  batchNo: string
+  materialType: string
+  receivedDate?: string | null
+  quantity?: string | number | null
+  unit?: string | null
+  status: "active" | "quarantined" | "closed"
+  remarks?: string | null
+  supplier?: Pick<Supplier, "id" | "name">
+  plant?: Pick<Plant, "id" | "name">
+}
+
+export type JobStatus = "in_progress" | "completed" | "failed"
+
+export interface StageLog {
+  id: number
+  result: "pass" | "fail"
+  attemptNo: number
+  failNote?: string | null
+  startedAt: string
+  completedAt: string
+  stage: ProcessStage
+  performer: { id: number; name: string }
+  failReason?: { id: number; name: string } | null
+}
+
+export interface Job {
+  id: number
+  jobNo: string
+  status: JobStatus
+  notes?: string | null
+  currentStage?: ProcessStage | null
+  currentStageStartedAt?: string | null
+  finishedAt?: string | null
+  createdAt: string
+  batch: MaterialBatch
+  dieType: DieType
+  plant: Plant
+  creator: { id: number; name: string }
+  logs?: StageLog[]
+}
+
+export interface JobOptions {
+  batches: MaterialBatch[]
+  dieTypes: DieType[]
+  plants: Plant[]
+  stages: ProcessStage[]
+}
+
+export interface ListMeta {
+  page: number
+  limit: number
+  total: number
+  totalPages: number
+}
+
+export interface ApiList<T> {
+  data: T[]
+  meta: ListMeta
+}
+
+export interface SupplierFailure {
+  id: number
+  name: string
+  finished_jobs: number
+  failed_jobs: number
+  in_progress_jobs: number
+  failure_rate: number | null
+}
+
+export interface BatchFailure {
+  id: number
+  batch_no: string
+  status: string
+  supplier_id: number
+  supplier_name: string
+  finished_jobs: number
+  failed_jobs: number
+  failure_rate: number | null
+}
+
+export interface StageFailure {
+  id: number
+  name: string
+  order_no: number
+  total_actions: number
+  failed_actions: number
+  failure_rate: number | null
+}
+
+export interface ReasonFailure {
+  id: number
+  name: string
+  failures: number
+}
+
+export interface DashboardData {
+  jobs: {
+    inProgress: number
+    completed: number
+    failed: number
+    total: number
+  }
+  waiting: { stage_id: number; name: string; jobs: number }[]
+  recentFailures: Job[]
+  activeBatches: number
+  importedDies: number
+}
+
+export interface TraceJob {
+  job: Job
+  supplier: Supplier | null
+  batch: MaterialBatch | null
+  stages: StageLog[]
+  failure: StageLog | null
+}
+
+export interface TraceBatch {
+  batch: MaterialBatch
+  supplier: Supplier
+  jobs: Job[]
+  summary: {
+    total: number
+    finished: number
+    failed: number
+    inProgress: number
+    failureRate: number | null
+  }
+}
+
+export interface TraceSupplierBatch extends MaterialBatch {
+  finishedJobs: number
+  failedJobs: number
+  failureRate: number | null
+}
+
+export interface TraceSupplier {
+  supplier: Supplier
+  batches: TraceSupplierBatch[]
+  total: number
+}
+
+export interface ImportedDie {
+  id: number
+  refNo: string
+  dieType: string
+  source?: string | null
+  importDate?: string | null
+  quantity?: number | null
+  status: string
+  remarks?: string | null
+}
+
+export interface AuditLog {
+  id: number
+  action: string
+  entity: string
+  entityId?: number | null
+  createdAt: string
+  user?: { id: number; name: string; email: string } | null
+  oldValue?: unknown
+  newValue?: unknown
+}
