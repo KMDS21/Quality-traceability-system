@@ -4,6 +4,7 @@ import { useSearchParams } from "react-router-dom"
 import { resourcesApi, traceApi } from "@/api/endpoints"
 import { apiError } from "@/api/client"
 import type {
+  ProcessStage,
   StageLog,
   Supplier,
   TraceBatch,
@@ -30,6 +31,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
+import { Progress } from "@/components/ui/progress"
 import {
   Table,
   TableBody,
@@ -87,6 +89,7 @@ export function TracePage() {
   const [jobNo, setJobNo] = useState(searchParams.get("job") ?? "")
   const [batchNo, setBatchNo] = useState("")
   const [suppliers, setSuppliers] = useState<Supplier[]>([])
+  const [stages, setStages] = useState<ProcessStage[]>([])
   const [supplierId, setSupplierId] = useState("")
   const [jobResult, setJobResult] = useState<TraceJob | null>(null)
   const [batchResult, setBatchResult] = useState<TraceBatch | null>(null)
@@ -99,6 +102,10 @@ export function TracePage() {
       .suppliers()
       .then((result) => setSuppliers(result.data))
       .catch(() => setSuppliers([]))
+    resourcesApi
+      .stages()
+      .then(setStages)
+      .catch(() => setStages([]))
   }, [])
 
   const run = async (action: () => Promise<void>) => {
@@ -119,6 +126,15 @@ export function TracePage() {
     run(async () => setJobResult(await traceApi.job(jobNo.trim())))
   }
 
+  useEffect(() => {
+    const jobParam = searchParams.get("job")
+    if (!jobParam) return
+    setJobNo(jobParam)
+    run(async () => setJobResult(await traceApi.job(jobParam)))
+    // Only react to a new ?job= value, not to every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams])
+
   const searchBatch = (event: FormEvent) => {
     event.preventDefault()
     if (!batchNo.trim()) return
@@ -130,6 +146,16 @@ export function TracePage() {
     if (!value) return
     run(async () => setSupplierResult(await traceApi.supplier(Number(value))))
   }
+
+  const orderedStages = [...stages].sort((a, b) => a.orderNo - b.orderNo)
+  const completedStageIds = new Set(
+    (jobResult?.stages ?? []).map((log) => log.stage?.id).filter(Boolean)
+  )
+  const completedStages = orderedStages.filter((stage) => completedStageIds.has(stage.id))
+  const progressPercent =
+    orderedStages.length === 0
+      ? 0
+      : Math.round((completedStages.length / orderedStages.length) * 100)
 
   return (
     <div className="space-y-6">
@@ -163,7 +189,7 @@ export function TracePage() {
                     id="trace-job"
                     value={jobNo}
                     onChange={(event) => setJobNo(event.target.value)}
-                    placeholder="DEMO-1002"
+                    placeholder="e.g. JOB-1001"
                   />
                 </div>
                 <Button type="submit" disabled={loading}>
@@ -205,6 +231,31 @@ export function TracePage() {
                     <p className="text-xs text-muted-foreground uppercase">Material</p>
                     <p className="font-medium">{jobResult.batch?.materialType ?? "—"}</p>
                   </div>
+                  <div>
+                    <p className="text-xs text-muted-foreground uppercase">Current stage</p>
+                    <p className="font-medium">
+                      {jobResult.job.status === "in_progress"
+                        ? jobResult.job.currentStage?.name ?? "—"
+                        : "Finished"}
+                    </p>
+                  </div>
+                  <div className="space-y-2 sm:col-span-2 lg:col-span-4">
+                    <div className="flex items-center justify-between text-xs text-muted-foreground">
+                      <span>
+                        {completedStages.length} of {orderedStages.length} stages complete
+                      </span>
+                      <span>{progressPercent}%</span>
+                    </div>
+                    <Progress value={progressPercent} />
+                    <p className="text-xs text-muted-foreground">
+                      {completedStages.length > 0
+                        ? `Through ${completedStages[completedStages.length - 1]?.name}`
+                        : "No stage completed yet"}
+                      {jobResult.job.status === "in_progress" && jobResult.job.currentStage
+                        ? ` · now at ${jobResult.job.currentStage.name}`
+                        : ""}
+                    </p>
+                  </div>
                 </CardContent>
               </Card>
 
@@ -241,7 +292,7 @@ export function TracePage() {
                     id="trace-batch"
                     value={batchNo}
                     onChange={(event) => setBatchNo(event.target.value)}
-                    placeholder="M-2401"
+                    placeholder="e.g. B-1001"
                   />
                 </div>
                 <Button type="submit" disabled={loading}>

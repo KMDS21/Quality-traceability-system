@@ -196,6 +196,29 @@ export function JobDetailPage() {
 
       <Card>
         <CardHeader>
+          <CardTitle>Job description</CardTitle>
+          <CardDescription>Notes captured when the job was created.</CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-4 sm:grid-cols-2">
+          <div className="sm:col-span-2">
+            <p className="text-xs text-muted-foreground uppercase">Description</p>
+            <p className="whitespace-pre-line text-sm">
+              {job.notes?.trim() ? job.notes : "No description was added."}
+            </p>
+          </div>
+          <div>
+            <p className="text-xs text-muted-foreground uppercase">Created</p>
+            <p className="text-sm font-medium">{formatDateTime(job.createdAt)}</p>
+          </div>
+          <div>
+            <p className="text-xs text-muted-foreground uppercase">Created by</p>
+            <p className="text-sm font-medium">{job.creator?.name ?? "—"}</p>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
           <CardTitle>Stage tracker</CardTitle>
           <CardDescription>
             {job.status === "in_progress"

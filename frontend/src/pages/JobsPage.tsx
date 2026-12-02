@@ -37,6 +37,7 @@ import {
 } from "@/components/ui/table"
 import { StatusBadge } from "@/components/StatusBadge"
 import { formatDate } from "@/lib/format"
+import { Eye, Plus, Search } from "lucide-react"
 import { toast } from "sonner"
 
 interface JobForm {
@@ -96,6 +97,12 @@ export function JobsPage() {
     jobsApi.options().then(setOptions).catch(() => setOptions(null))
   }, [])
 
+  const needsSetup =
+    !options ||
+    options.batches.length === 0 ||
+    options.dieTypes.length === 0 ||
+    options.plants.length === 0
+
   const submit = async (event: FormEvent) => {
     event.preventDefault()
     setSaving(true)
@@ -129,7 +136,10 @@ export function JobsPage() {
         </div>
         <Dialog open={open} onOpenChange={setOpen}>
           <DialogTrigger asChild>
-            <Button>New job</Button>
+            <Button size="lg" className="gap-2 shadow-sm">
+              <Plus className="size-4" />
+              New job
+            </Button>
           </DialogTrigger>
           <DialogContent>
             <DialogHeader>
@@ -138,6 +148,14 @@ export function JobsPage() {
                 The job starts at the first active stage. The batch cannot be changed later.
               </DialogDescription>
             </DialogHeader>
+            {needsSetup && (
+              <Alert>
+                <AlertDescription>
+                  Add at least one plant, die type and material batch first (Admin → Plants, Die
+                  types, Material batches).
+                </AlertDescription>
+              </Alert>
+            )}
             <form onSubmit={submit} className="space-y-4">
               <div className="space-y-2">
                 <Label htmlFor="jobNo">Job number</Label>
@@ -301,6 +319,7 @@ export function JobsPage() {
                   <TableHead className="hidden md:table-cell">Die type</TableHead>
                   <TableHead className="hidden lg:table-cell">Current stage</TableHead>
                   <TableHead className="hidden sm:table-cell">Created</TableHead>
+                  <TableHead className="text-right">Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -326,6 +345,22 @@ export function JobsPage() {
                     </TableCell>
                     <TableCell className="hidden text-sm text-muted-foreground sm:table-cell">
                       {formatDate(job.createdAt)}
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex justify-end gap-2">
+                        <Button size="sm" variant="outline" asChild>
+                          <Link to={`/jobs/${job.id}`}>
+                            <Eye className="size-4 sm:mr-1.5" />
+                            <span className="hidden sm:inline">View details</span>
+                          </Link>
+                        </Button>
+                        <Button size="sm" variant="outline" asChild>
+                          <Link to={`/trace?job=${encodeURIComponent(job.jobNo)}`}>
+                            <Search className="size-4 sm:mr-1.5" />
+                            <span className="hidden sm:inline">Traceability</span>
+                          </Link>
+                        </Button>
+                      </div>
                     </TableCell>
                   </TableRow>
                 ))}
