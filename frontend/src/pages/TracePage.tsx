@@ -163,7 +163,7 @@ export function TracePage() {
                     id="trace-job"
                     value={jobNo}
                     onChange={(event) => setJobNo(event.target.value)}
-                    placeholder="DEMO-1002"
+                    placeholder="e.g. JOB-1001"
                   />
                 </div>
                 <Button type="submit" disabled={loading}>
@@ -241,7 +241,7 @@ export function TracePage() {
                     id="trace-batch"
                     value={batchNo}
                     onChange={(event) => setBatchNo(event.target.value)}
-                    placeholder="M-2401"
+                    placeholder="e.g. B-1001"
                   />
                 </div>
                 <Button type="submit" disabled={loading}>
