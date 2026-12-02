@@ -167,7 +167,7 @@ export function JobsPage() {
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Jobs</h1>
           <p className="text-sm text-muted-foreground">
-            Every production run, linked to one material batch and supplier.
+            Every production run, linked to one raw material and supplier.
           </p>
         </div>
         <Dialog open={open} onOpenChange={setOpen}>
@@ -182,14 +182,14 @@ export function JobsPage() {
               <DialogTitle>Create a job</DialogTitle>
               <DialogDescription>
                 Enter the job details on the left and build the stage sequence on the right.
-                The batch cannot be changed later.
+                The raw material cannot be changed later.
               </DialogDescription>
             </DialogHeader>
             {needsSetup && (
               <Alert>
                 <AlertDescription>
-                  Add at least one plant, die type and material batch first (Admin → Plants, Die
-                  types, Material batches).
+                  Add at least one plant, die type and raw material first (Admin → Plants, Die
+                  types, Raw material).
                 </AlertDescription>
               </Alert>
             )}
@@ -251,18 +251,19 @@ export function JobsPage() {
                 </div>
               </div>
               <div className="space-y-2">
-                <Label>Material batch</Label>
+                <Label>Raw material</Label>
                 <Select
                   value={form.materialBatchId}
                   onValueChange={(value) => setForm({ ...form, materialBatchId: value })}
                 >
                   <SelectTrigger>
-                    <SelectValue placeholder="Select an active batch" />
+                    <SelectValue placeholder="Select an active raw material" />
                   </SelectTrigger>
                   <SelectContent>
                     {options?.batches.map((batch) => (
                       <SelectItem key={batch.id} value={String(batch.id)}>
-                        {batch.batchNo} — {batch.supplier?.name} ({batch.materialType})
+                        {batch.materialType}
+                        {batch.supplier?.name ? ` — ${batch.supplier.name}` : ""}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -497,7 +498,7 @@ export function JobsPage() {
                 <TableRow>
                   <TableHead>Job</TableHead>
                   <TableHead>Status</TableHead>
-                  <TableHead>Batch / supplier</TableHead>
+                  <TableHead>Raw material / supplier</TableHead>
                   <TableHead className="hidden md:table-cell">Die type</TableHead>
                   <TableHead className="hidden lg:table-cell">Current stage</TableHead>
                   <TableHead className="hidden sm:table-cell">Created</TableHead>
@@ -516,7 +517,7 @@ export function JobsPage() {
                       <StatusBadge status={job.status} />
                     </TableCell>
                     <TableCell>
-                      <p className="text-sm">{job.batch?.batchNo}</p>
+                      <p className="text-sm">{job.batch?.materialType}</p>
                       <p className="text-xs text-muted-foreground">
                         {job.batch?.supplier?.name}
                       </p>

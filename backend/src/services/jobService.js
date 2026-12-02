@@ -23,7 +23,7 @@ const summaryIncludes = [
   {
     model: MaterialBatch,
     as: "batch",
-    attributes: ["id", "batchNo", "materialType", "status"],
+    attributes: ["id", "materialType", "status"],
     include: [{ model: Supplier, as: "supplier", attributes: ["id", "name"] }],
   },
   {
@@ -185,9 +185,9 @@ async function get(id) {
 async function create(payload, actor) {
   return sequelize.transaction(async (transaction) => {
     const batch = await MaterialBatch.findByPk(payload.materialBatchId, { transaction })
-    if (!batch) throw ApiError.unprocessable("Material batch does not exist")
+    if (!batch) throw ApiError.unprocessable("Raw material does not exist")
     if (batch.status !== "active") {
-      throw ApiError.unprocessable(`Batch ${batch.batchNo} is ${batch.status}`)
+      throw ApiError.unprocessable(`Material ${batch.materialType} is ${batch.status}`)
     }
 
     const dieType = await DieType.findByPk(payload.dieTypeId, { transaction })
@@ -406,11 +406,8 @@ async function listForFilterOptions() {
   const [batches, dieTypes, plants, stages] = await Promise.all([
     MaterialBatch.findAll({
       where: { status: "active" },
-      include: [
-        { model: Supplier, as: "supplier", attributes: ["id", "name"] },
-        { model: Plant, as: "plant", attributes: ["id", "name"] },
-      ],
-      order: [["receivedDate", "DESC"], ["id", "DESC"]],
+      include: [{ model: Supplier, as: "supplier", attributes: ["id", "name"] }],
+      order: [["materialType", "ASC"], ["id", "ASC"]],
       limit: 100,
     }),
     DieType.findAll({ where: { isActive: true }, order: [["name", "ASC"]], limit: 100 }),

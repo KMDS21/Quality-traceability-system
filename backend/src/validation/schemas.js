@@ -41,12 +41,7 @@ const plantCreate = z.object({
 
 const batchCreate = z.object({
   supplierId: id,
-  plantId: id,
-  batchNo: z.string().trim().min(1).max(80),
   materialType: z.string().trim().min(2).max(120),
-  receivedDate: z.string().trim().optional().nullable(),
-  quantity: z.union([z.number(), z.string()]).optional().nullable(),
-  unit: z.string().trim().max(20).optional().nullable(),
   status: z.enum(["active", "quarantined", "closed"]).optional(),
   remarks: z.string().trim().max(2000).optional().nullable(),
 })

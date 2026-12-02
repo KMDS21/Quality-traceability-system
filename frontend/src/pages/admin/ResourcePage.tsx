@@ -285,7 +285,7 @@ export function ResourcePage({ config }: { config: ResourceConfig }) {
       await resourcesApi.remove(config.path, Number(deleting.id))
       toast.success(
         `${String(
-          deleting.name ?? deleting.batchNo ?? deleting.refNo ?? config.title
+          deleting.name ?? deleting.materialType ?? deleting.refNo ?? config.title
         )} deleted`
       )
       setDeleting(null)
@@ -577,7 +577,7 @@ export function ResourcePage({ config }: { config: ResourceConfig }) {
           <AlertDialogHeader>
             <AlertDialogTitle>
               Delete{" "}
-              {String(deleting?.name ?? deleting?.batchNo ?? deleting?.refNo ?? "this record")}?
+              {String(deleting?.name ?? deleting?.materialType ?? deleting?.refNo ?? "this record")}?
             </AlertDialogTitle>
             <AlertDialogDescription>
               {config.deleteWarning ? `${config.deleteWarning} ` : ""}

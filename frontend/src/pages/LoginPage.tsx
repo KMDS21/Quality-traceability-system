@@ -49,7 +49,7 @@ export function LoginPage() {
           </div>
           <h1 className="text-2xl font-semibold tracking-tight">Die Traceability</h1>
           <p className="text-sm text-muted-foreground">
-            Sign in to record production stages and trace failures to a supplier batch.
+            Sign in to record production stages and trace failures to a supplier's raw material.
           </p>
         </div>
 

@@ -178,21 +178,13 @@ export function buildJobReport(
   /* ------------------------------------------------------------------ */
   /* Material origin                                                     */
   /* ------------------------------------------------------------------ */
-  sectionTitle("Material origin")
+  sectionTitle("Raw material origin")
 
   const batch = job.batch
   const fields: Array<[string, string]> = [
-    ["Batch number", batch?.batchNo ?? "—"],
-    ["Material", batch?.materialType ?? "—"],
-    [
-      "Quantity",
-      batch?.quantity != null && batch.quantity !== ""
-        ? `${batch.quantity}${batch.unit ? ` ${batch.unit}` : ""}`
-        : "—",
-    ],
+    ["Raw material", batch?.materialType ?? "—"],
     ["Supplier", batch?.supplier?.name ?? "—"],
-    ["Received", formatDate(batch?.receivedDate)],
-    ["Batch status", batch?.status ?? "—"],
+    ["Raw material status", batch?.status ?? "—"],
   ]
 
   const columns = 3
@@ -212,7 +204,7 @@ export function buildJobReport(
   }
 
   if (batch?.remarks) {
-    paragraph(`Batch remarks: ${batch.remarks}`, { size: 8, color: COLOR.muted })
+    paragraph(`Raw material remarks: ${batch.remarks}`, { size: 8, color: COLOR.muted })
     y += 1
   }
 

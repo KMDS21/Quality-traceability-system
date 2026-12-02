@@ -4,6 +4,7 @@ import { useSearchParams } from "react-router-dom"
 import { resourcesApi, traceApi } from "@/api/endpoints"
 import { apiError } from "@/api/client"
 import type {
+  MaterialBatch,
   StageLog,
   Supplier,
   TraceBatch,
@@ -88,7 +89,8 @@ function StageHistory({ stages }: { stages: StageLog[] }) {
 export function TracePage() {
   const [searchParams] = useSearchParams()
   const [jobNo, setJobNo] = useState(searchParams.get("job") ?? "")
-  const [batchNo, setBatchNo] = useState("")
+  const [batchId, setBatchId] = useState("")
+  const [batches, setBatches] = useState<MaterialBatch[]>([])
   const [batchLimit, setBatchLimit] = useState(20)
   const [suppliers, setSuppliers] = useState<Supplier[]>([])
   const [supplierId, setSupplierId] = useState("")
@@ -103,6 +105,13 @@ export function TracePage() {
       .suppliers()
       .then((result) => setSuppliers(result.data))
       .catch(() => setSuppliers([]))
+  }, [])
+
+  useEffect(() => {
+    resourcesApi
+      .batches()
+      .then((result) => setBatches(result.data))
+      .catch(() => setBatches([]))
   }, [])
 
   const run = async (action: () => Promise<void>) => {
@@ -132,9 +141,8 @@ export function TracePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams])
 
-  const searchBatch = (event: FormEvent) => {
-    event.preventDefault()
-    const value = batchNo.trim()
+  const searchBatch = (value: string) => {
+    setBatchId(value)
     if (!value) return
     run(async () => setBatchResult(await traceApi.batch(value, { page: 1, limit: batchLimit })))
   }
@@ -143,7 +151,7 @@ export function TracePage() {
     if (!batchResult) return
     run(async () =>
       setBatchResult(
-        await traceApi.batch(batchResult.batch.batchNo, { page: target, limit: batchLimit })
+        await traceApi.batch(batchResult.batch.id, { page: target, limit: batchLimit })
       )
     )
   }
@@ -154,7 +162,7 @@ export function TracePage() {
     if (!batchResult) return
     run(async () =>
       setBatchResult(
-        await traceApi.batch(batchResult.batch.batchNo, { page: 1, limit: next })
+        await traceApi.batch(batchResult.batch.id, { page: 1, limit: next })
       )
     )
   }
@@ -196,7 +204,7 @@ export function TracePage() {
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Traceability</h1>
         <p className="text-sm text-muted-foreground">
-          Find the supplier behind a failed die, or see every job made from a batch.
+          Find the supplier behind a failed die, or see every job made from a raw material.
         </p>
       </div>
 
@@ -209,7 +217,7 @@ export function TracePage() {
       <Tabs defaultValue="job">
         <TabsList>
           <TabsTrigger value="job">By job number</TabsTrigger>
-          <TabsTrigger value="batch">By batch number</TabsTrigger>
+          <TabsTrigger value="batch">By raw material</TabsTrigger>
           <TabsTrigger value="supplier">By supplier</TabsTrigger>
         </TabsList>
 
@@ -258,11 +266,7 @@ export function TracePage() {
                     <p className="font-medium">{jobResult.supplier?.name ?? "—"}</p>
                   </div>
                   <div>
-                    <p className="text-xs text-muted-foreground uppercase">Batch</p>
-                    <p className="font-medium">{jobResult.batch?.batchNo ?? "—"}</p>
-                  </div>
-                  <div>
-                    <p className="text-xs text-muted-foreground uppercase">Material</p>
+                    <p className="text-xs text-muted-foreground uppercase">Raw material</p>
                     <p className="font-medium">{jobResult.batch?.materialType ?? "—"}</p>
                   </div>
                   <div>
@@ -333,21 +337,22 @@ export function TracePage() {
         <TabsContent value="batch" className="space-y-4">
           <Card>
             <CardContent className="pt-6">
-              <form onSubmit={searchBatch} className="flex flex-wrap items-end gap-3">
-                <div className="min-w-64 flex-1 space-y-2">
-                  <Label htmlFor="trace-batch">Batch number</Label>
-                  <Input
-                    id="trace-batch"
-                    value={batchNo}
-                    onChange={(event) => setBatchNo(event.target.value)}
-                    placeholder="e.g. B-1001"
-                  />
-                </div>
-                <Button type="submit" disabled={loading}>
-                  <Search className="mr-2 size-4" />
-                  {loading ? "Searching…" : "Trace batch"}
-                </Button>
-              </form>
+              <div className="max-w-md space-y-2">
+                <Label>Raw material</Label>
+                <Select value={batchId} onValueChange={searchBatch}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select a raw material" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {batches.map((batch) => (
+                      <SelectItem key={batch.id} value={String(batch.id)}>
+                        {batch.materialType}
+                        {batch.supplier?.name ? ` · ${batch.supplier.name}` : ""}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
             </CardContent>
           </Card>
 
@@ -356,11 +361,12 @@ export function TracePage() {
               <Card>
                 <CardHeader>
                   <CardTitle>
-                    Batch {batchResult.batch.batchNo} · {batchResult.supplier?.name}
+                    {batchResult.batch.materialType} · {batchResult.supplier?.name}
                   </CardTitle>
                   <CardDescription>
-                    {batchResult.batch.materialType} · received{" "}
-                    {formatDate(batchResult.batch.receivedDate)}
+                    {batchResult.summary.total === 1
+                      ? "1 job made from this raw material"
+                      : `${batchResult.summary.total} jobs made from this raw material`}
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="grid gap-4 sm:grid-cols-4">
@@ -387,7 +393,7 @@ export function TracePage() {
 
               <Card>
                 <CardHeader>
-                  <CardTitle>Jobs from this batch</CardTitle>
+                  <CardTitle>Jobs from this raw material</CardTitle>
                 </CardHeader>
                 <CardContent>
                   <Table>
@@ -487,15 +493,14 @@ export function TracePage() {
               <CardHeader>
                 <CardTitle>{supplierResult.supplier.name}</CardTitle>
                 <CardDescription>
-                  {supplierResult.total} material batches
+                  {supplierResult.total} raw materials
                 </CardDescription>
               </CardHeader>
               <CardContent>
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Batch</TableHead>
-                      <TableHead>Material</TableHead>
+                      <TableHead>Raw material</TableHead>
                       <TableHead>Status</TableHead>
                       <TableHead className="text-right">Finished</TableHead>
                       <TableHead className="text-right">Failed</TableHead>
@@ -505,8 +510,7 @@ export function TracePage() {
                   <TableBody>
                     {supplierResult.batches.map((batch) => (
                       <TableRow key={batch.id}>
-                        <TableCell className="font-medium">{batch.batchNo}</TableCell>
-                        <TableCell>{batch.materialType}</TableCell>
+                        <TableCell className="font-medium">{batch.materialType}</TableCell>
                         <TableCell className="capitalize">{batch.status}</TableCell>
                         <TableCell className="text-right">{batch.finishedJobs}</TableCell>
                         <TableCell className="text-right">{batch.failedJobs}</TableCell>

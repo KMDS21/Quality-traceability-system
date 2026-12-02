@@ -13,7 +13,7 @@ export const resourceConfigs: Record<string, ResourceConfig> = {
     path: "/suppliers",
     searchable: true,
     deletable: true,
-    deleteWarning: "Deleting a supplier also deletes its material batches and their jobs.",
+    deleteWarning: "Deleting a supplier also deletes its raw materials and their jobs.",
     columns: [
       { key: "name", label: "Name" },
       { key: "notes", label: "Notes" },
@@ -28,11 +28,11 @@ export const resourceConfigs: Record<string, ResourceConfig> = {
 
   plants: {
     title: "Plants",
-    description: "Factory sites where batches are received and jobs run.",
+    description: "Factory sites where raw material is received and jobs run.",
     path: "/plants",
     searchable: true,
     deletable: true,
-    deleteWarning: "Deleting a plant also deletes its batches and their jobs.",
+    deleteWarning: "Deleting a plant also deletes its jobs.",
     columns: [
       { key: "name", label: "Name" },
       { key: "location", label: "Location" },
@@ -46,18 +46,16 @@ export const resourceConfigs: Record<string, ResourceConfig> = {
   },
 
   batches: {
-    title: "Material batches",
-    description: "One delivery from one supplier. Batch number is unique per supplier.",
+    title: "Raw material",
+    description: "A raw material supplied by a supplier. The supplier and material pair is unique.",
     path: "/batches",
     searchable: true,
     deletable: true,
-    deleteWarning: "Deleting a batch also deletes its jobs.",
+    deleteWarning: "Deleting a raw material also deletes its jobs.",
     columns: [
-      { key: "batchNo", label: "Batch" },
       { key: "supplier.name", label: "Supplier" },
-      { key: "materialType", label: "Material" },
+      { key: "materialType", label: "Raw material" },
       { key: "status", label: "Status", format: "capitalize" },
-      { key: "receivedDate", label: "Received", format: "date" },
     ],
     fields: [
       {
@@ -67,18 +65,7 @@ export const resourceConfigs: Record<string, ResourceConfig> = {
         required: true,
         optionsFrom: "suppliers",
       },
-      {
-        name: "plantId",
-        label: "Plant",
-        type: "select",
-        required: true,
-        optionsFrom: "plants",
-      },
-      { name: "batchNo", label: "Batch number", required: true },
-      { name: "materialType", label: "Material type", required: true },
-      { name: "receivedDate", label: "Received date", type: "date" },
-      { name: "quantity", label: "Quantity", type: "number" },
-      { name: "unit", label: "Unit", placeholder: "kg" },
+      { name: "materialType", label: "Raw material", required: true },
       {
         name: "status",
         label: "Status",

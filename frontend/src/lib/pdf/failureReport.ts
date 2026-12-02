@@ -69,10 +69,10 @@ const SECTIONS: Record<FailureSection, SectionMeta> = {
     periodNote: "Period applies to stage completion dates.",
   },
   batch: {
-    title: "Failure rate by batch",
-    description: "Material batches with their supplier and failure rate.",
+    title: "Failure rate by raw material",
+    description: "Raw materials with their supplier and failure rate.",
     slug: "failures-by-batch",
-    head: ["Batch", "Supplier", "Status", "Finished", "Failed", "Rate"],
+    head: ["Raw material", "Supplier", "Status", "Finished", "Failed", "Rate"],
     widths: [34, 54, 26, 22, 22, 22],
     rateColumn: 5,
     periodNote: "Period applies to job creation dates.",
@@ -81,7 +81,7 @@ const SECTIONS: Record<FailureSection, SectionMeta> = {
     title: "Failed jobs register",
     description: "Every failed job in the period, newest first.",
     slug: "failed-jobs",
-    head: ["Job", "Batch", "Supplier", "Die type", "Plant", "Created"],
+    head: ["Job", "Raw material", "Supplier", "Die type", "Plant", "Created"],
     widths: [28, 26, 40, 26, 26, 34],
     align: ["left", "left", "left", "left", "left", "left"],
     periodNote: "Period applies to job creation dates.",
@@ -166,12 +166,12 @@ function sectionContent(section: FailureSection, rows: FailureRows): SectionCont
       const finished = items.reduce((total, row) => total + row.finished_jobs, 0)
       const failed = items.reduce((total, row) => total + row.failed_jobs, 0)
       return {
-        summary: `${items.length} ${plural(items.length, "batch", "batches")} · ${finished} finished ${plural(
+        summary: `${items.length} ${plural(items.length, "raw material", "raw materials")} · ${finished} finished ${plural(
           finished,
           "job"
         )} · ${failed} failed · ${rateText(overallRate(failed, finished))} overall failure rate`,
         body: items.map((row) => [
-          row.batch_no,
+          row.material_type,
           row.supplier_name,
           row.status,
           String(row.finished_jobs),
@@ -186,7 +186,7 @@ function sectionContent(section: FailureSection, rows: FailureRows): SectionCont
         summary: `${items.length} failed ${plural(items.length, "job")}`,
         body: items.map((row) => [
           row.jobNo,
-          row.batch?.batchNo ?? "—",
+          row.batch?.materialType ?? "—",
           row.batch?.supplier?.name ?? "—",
           row.dieType?.name ?? "—",
           row.plant?.name ?? "—",

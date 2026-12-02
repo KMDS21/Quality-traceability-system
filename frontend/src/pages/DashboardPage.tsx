@@ -166,7 +166,7 @@ export function DashboardPage() {
                 <div className="space-y-1">
                   <p className="text-sm font-medium">{job.jobNo}</p>
                   <p className="text-xs text-muted-foreground">
-                    {job.batch?.supplier?.name} · {job.batch?.batchNo}
+                    {job.batch?.supplier?.name} · {job.batch?.materialType}
                   </p>
                 </div>
                 <div className="text-right">
@@ -184,7 +184,7 @@ export function DashboardPage() {
       <div className="grid gap-4 sm:grid-cols-2">
         <Card>
           <CardHeader className="pb-2">
-            <CardDescription>Active material batches</CardDescription>
+            <CardDescription>Active raw materials</CardDescription>
             <CardTitle className="text-2xl">{data.activeBatches}</CardTitle>
           </CardHeader>
           <CardContent className="text-xs text-muted-foreground">

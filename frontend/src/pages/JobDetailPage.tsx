@@ -281,7 +281,7 @@ export function JobDetailPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Material origin</CardTitle>
+          <CardTitle>Raw material origin</CardTitle>
           <CardDescription>The chain that answers which supplier was involved.</CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -290,15 +290,11 @@ export function JobDetailPage() {
             <p className="font-medium">{job.batch?.supplier?.name ?? "—"}</p>
           </div>
           <div>
-            <p className="text-xs text-muted-foreground uppercase">Batch</p>
-            <p className="font-medium">{job.batch?.batchNo ?? "—"}</p>
-          </div>
-          <div>
-            <p className="text-xs text-muted-foreground uppercase">Material</p>
+            <p className="text-xs text-muted-foreground uppercase">Raw material</p>
             <p className="font-medium">{job.batch?.materialType ?? "—"}</p>
           </div>
           <div>
-            <p className="text-xs text-muted-foreground uppercase">Batch status</p>
+            <p className="text-xs text-muted-foreground uppercase">Raw material status</p>
             <Badge variant="outline" className="mt-1 capitalize">
               {job.batch?.status ?? "—"}
             </Badge>

@@ -17,9 +17,6 @@ const AuditLog = require("./auditLog")(sequelize)
 Supplier.hasMany(MaterialBatch, { foreignKey: "supplierId", as: "batches" })
 MaterialBatch.belongsTo(Supplier, { foreignKey: "supplierId", as: "supplier" })
 
-Plant.hasMany(MaterialBatch, { foreignKey: "plantId", as: "batches" })
-MaterialBatch.belongsTo(Plant, { foreignKey: "plantId", as: "plant" })
-
 MaterialBatch.hasMany(Job, { foreignKey: "materialBatchId", as: "jobs" })
 Job.belongsTo(MaterialBatch, { foreignKey: "materialBatchId", as: "batch" })
 

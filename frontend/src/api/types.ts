@@ -60,15 +60,10 @@ export interface JobStage {
 
 export interface MaterialBatch {
   id: number
-  batchNo: string
   materialType: string
-  receivedDate?: string | null
-  quantity?: string | number | null
-  unit?: string | null
   status: "active" | "quarantined" | "closed"
   remarks?: string | null
   supplier?: Pick<Supplier, "id" | "name">
-  plant?: Pick<Plant, "id" | "name">
 }
 
 export type JobStatus = "in_progress" | "completed" | "failed"
@@ -132,7 +127,7 @@ export interface SupplierFailure {
 
 export interface BatchFailure {
   id: number
-  batch_no: string
+  material_type: string
   status: string
   supplier_id: number
   supplier_name: string

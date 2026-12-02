@@ -9,6 +9,7 @@ import type {
   ImportedDie,
   Job,
   JobOptions,
+  MaterialBatch,
   Plant,
   ProcessStage,
   ReasonFailure,
@@ -55,8 +56,8 @@ export const jobsApi = {
 
 export const traceApi = {
   job: (jobNo: string) => unwrap<TraceJob>(api.get(`/trace/job/${encodeURIComponent(jobNo)}`)),
-  batch: (batchNo: string, params?: Record<string, unknown>) =>
-    unwrap<TraceBatch>(api.get(`/trace/batch/${encodeURIComponent(batchNo)}`, { params })),
+  batch: (id: number | string, params?: Record<string, unknown>) =>
+    unwrap<TraceBatch>(api.get(`/trace/batch/${id}`, { params })),
   supplier: (id: number) => unwrap<TraceSupplier>(api.get(`/trace/supplier/${id}`)),
 }
 
@@ -75,6 +76,7 @@ export const reportsApi = {
 export const resourcesApi = {
   suppliers: () => list<Supplier>("/suppliers", { limit: 100 }),
   plants: () => list<Plant>("/plants", { limit: 100 }),
+  batches: () => list<MaterialBatch>("/batches", { limit: 100 }),
   workstations: () => list<Workstation>("/workstations", { limit: 100 }),
   dieTypes: () => list<DieType>("/die-types", { limit: 100 }),
   stages: (includeInactive = false) =>

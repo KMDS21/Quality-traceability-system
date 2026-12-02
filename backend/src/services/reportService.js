@@ -69,7 +69,7 @@ async function batchFailure(filters = {}) {
   const [rows] = await sequelize.query(
     `
     SELECT b.id,
-           b.batch_no,
+           b.material_type,
            b.status,
            s.id AS supplier_id,
            s.name AS supplier_name,
@@ -82,8 +82,8 @@ async function batchFailure(filters = {}) {
     FROM material_batches b
     JOIN suppliers s ON s.id = b.supplier_id
     LEFT JOIN jobs j ON j.material_batch_id = b.id ${filter.sql}
-    GROUP BY b.id, b.batch_no, b.status, s.id, s.name
-    ORDER BY failure_rate DESC NULLS LAST, b.batch_no ASC
+    GROUP BY b.id, b.material_type, b.status, s.id, s.name
+    ORDER BY failure_rate DESC NULLS LAST, b.material_type ASC
     `,
     { replacements: filter.replacements }
   )
