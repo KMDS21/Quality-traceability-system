@@ -32,6 +32,7 @@ import {
 } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Progress } from "@/components/ui/progress"
+import { StageTimeline } from "@/components/StageTimeline"
 import {
   Table,
   TableBody,
@@ -88,6 +89,7 @@ export function TracePage() {
   const [searchParams] = useSearchParams()
   const [jobNo, setJobNo] = useState(searchParams.get("job") ?? "")
   const [batchNo, setBatchNo] = useState("")
+  const [batchLimit, setBatchLimit] = useState(20)
   const [suppliers, setSuppliers] = useState<Supplier[]>([])
   const [stages, setStages] = useState<ProcessStage[]>([])
   const [supplierId, setSupplierId] = useState("")
@@ -137,8 +139,29 @@ export function TracePage() {
 
   const searchBatch = (event: FormEvent) => {
     event.preventDefault()
-    if (!batchNo.trim()) return
-    run(async () => setBatchResult(await traceApi.batch(batchNo.trim())))
+    const value = batchNo.trim()
+    if (!value) return
+    run(async () => setBatchResult(await traceApi.batch(value, { page: 1, limit: batchLimit })))
+  }
+
+  const goToBatchPage = (target: number) => {
+    if (!batchResult) return
+    run(async () =>
+      setBatchResult(
+        await traceApi.batch(batchResult.batch.batchNo, { page: target, limit: batchLimit })
+      )
+    )
+  }
+
+  const changeBatchLimit = (value: string) => {
+    const next = Number(value)
+    setBatchLimit(next)
+    if (!batchResult) return
+    run(async () =>
+      setBatchResult(
+        await traceApi.batch(batchResult.batch.batchNo, { page: 1, limit: next })
+      )
+    )
   }
 
   const searchSupplier = (value: string) => {
@@ -147,15 +170,27 @@ export function TracePage() {
     run(async () => setSupplierResult(await traceApi.supplier(Number(value))))
   }
 
-  const orderedStages = [...stages].sort((a, b) => a.orderNo - b.orderNo)
-  const completedStageIds = new Set(
-    (jobResult?.stages ?? []).map((log) => log.stage?.id).filter(Boolean)
+  const stageResults = (jobResult?.stages ?? []).reduce<Record<number, "pass" | "fail">>(
+    (acc, log) => {
+      const stageId = log.stage?.id
+      if (!stageId) return acc
+      if (log.result === "fail") acc[stageId] = "fail"
+      else if (!acc[stageId]) acc[stageId] = "pass"
+      return acc
+    },
+    {}
   )
+  const orderedStages = [...stages]
+    .filter((stage) => stage.isActive || stageResults[stage.id])
+    .sort((a, b) => a.orderNo - b.orderNo)
+  const completedStageIds = new Set(Object.keys(stageResults).map(Number))
   const completedStages = orderedStages.filter((stage) => completedStageIds.has(stage.id))
   const progressPercent =
     orderedStages.length === 0
       ? 0
       : Math.round((completedStages.length / orderedStages.length) * 100)
+  const currentStageId =
+    jobResult?.job.status === "in_progress" ? jobResult.job.currentStage?.id : undefined
 
   return (
     <div className="space-y-6">
@@ -233,19 +268,32 @@ export function TracePage() {
                   </div>
                   <div>
                     <p className="text-xs text-muted-foreground uppercase">Current stage</p>
-                    <p className="font-medium">
-                      {jobResult.job.status === "in_progress"
-                        ? jobResult.job.currentStage?.name ?? "—"
-                        : "Finished"}
+                    <p className="flex items-center gap-2 font-medium">
+                      {jobResult.job.status === "in_progress" ? (
+                        <>
+                          <span className="relative flex size-2.5 shrink-0">
+                            <span className="absolute inline-flex size-full rounded-full bg-primary opacity-60 motion-safe:animate-ping" />
+                            <span className="relative inline-flex size-2.5 rounded-full bg-primary" />
+                          </span>
+                          <span>{jobResult.job.currentStage?.name ?? "—"}</span>
+                        </>
+                      ) : (
+                        "Finished"
+                      )}
                     </p>
                   </div>
-                  <div className="space-y-2 sm:col-span-2 lg:col-span-4">
+                  <div className="space-y-4 border-t pt-4 sm:col-span-2 lg:col-span-4">
                     <div className="flex items-center justify-between text-xs text-muted-foreground">
                       <span>
                         {completedStages.length} of {orderedStages.length} stages complete
                       </span>
                       <span>{progressPercent}%</span>
                     </div>
+                    <StageTimeline
+                      stages={orderedStages}
+                      results={stageResults}
+                      currentStageId={currentStageId}
+                    />
                     <Progress value={progressPercent} />
                     <p className="text-xs text-muted-foreground">
                       {completedStages.length > 0
@@ -366,6 +414,47 @@ export function TracePage() {
                       ))}
                     </TableBody>
                   </Table>
+
+                  <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm text-muted-foreground">
+                    <span>
+                      Page {batchResult.meta.page} of {batchResult.meta.totalPages || 1} ·{" "}
+                      {batchResult.meta.total} jobs
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs">Per page</span>
+                      <Select
+                        value={String(batchLimit)}
+                        onValueChange={changeBatchLimit}
+                      >
+                        <SelectTrigger className="h-8 w-20">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="20">20</SelectItem>
+                          <SelectItem value="50">50</SelectItem>
+                          <SelectItem value="100">100</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={batchResult.meta.page <= 1 || loading}
+                        onClick={() => goToBatchPage(batchResult.meta.page - 1)}
+                      >
+                        Previous
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={
+                          batchResult.meta.page >= batchResult.meta.totalPages || loading
+                        }
+                        onClick={() => goToBatchPage(batchResult.meta.page + 1)}
+                      >
+                        Next
+                      </Button>
+                    </div>
+                  </div>
                 </CardContent>
               </Card>
             </>

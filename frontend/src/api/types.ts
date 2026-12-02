@@ -171,6 +171,12 @@ export interface TraceBatch {
     inProgress: number
     failureRate: number | null
   }
+  meta: {
+    page: number
+    limit: number
+    total: number
+    totalPages: number
+  }
 }
 
 export interface TraceSupplierBatch extends MaterialBatch {

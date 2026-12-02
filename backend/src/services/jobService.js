@@ -97,12 +97,29 @@ async function list(filters, { limit, offset }) {
   return { jobs: rows, total: count }
 }
 
-async function listByBatch(batchId, { withLogs = false } = {}) {
-  return Job.findAll({
+async function listByBatch(batchId, { withLogs = false, limit, offset } = {}) {
+  const { rows, count } = await Job.findAndCountAll({
     where: { materialBatchId: batchId },
     include: withLogs ? [...summaryIncludes, ...logIncludes] : summaryIncludes,
     order: [["createdAt", "DESC"]],
+    limit,
+    offset,
+    distinct: true,
   })
+  return { jobs: rows, total: count }
+}
+
+async function countByBatchStatus(batchId) {
+  const rows = await Job.findAll({
+    where: { materialBatchId: batchId },
+    attributes: ["status", [Job.sequelize.fn("COUNT", Job.sequelize.col("id")), "count"]],
+    group: ["status"],
+    raw: true,
+  })
+  return rows.reduce((acc, row) => {
+    acc[row.status] = Number(row.count)
+    return acc
+  }, {})
 }
 
 async function countByStatus() {
@@ -349,6 +366,7 @@ module.exports = {
   list,
   listByBatch,
   countByStatus,
+  countByBatchStatus,
   recentFailures,
   findById,
   findByJobNo,

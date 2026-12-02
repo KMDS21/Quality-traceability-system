@@ -36,6 +36,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { StatusBadge } from "@/components/StatusBadge"
+import { PulseDot } from "@/components/PulseDot"
 import { formatDate } from "@/lib/format"
 import { Eye, Plus, Search } from "lucide-react"
 import { toast } from "sonner"
@@ -62,6 +63,7 @@ export function JobsPage() {
   const [status, setStatus] = useState(searchParams.get("status") ?? "all")
   const [search, setSearch] = useState("")
   const [page, setPage] = useState(1)
+  const [limit, setLimit] = useState(20)
   const [jobs, setJobs] = useState<Job[]>([])
   const [meta, setMeta] = useState<ListMeta | null>(null)
   const [options, setOptions] = useState<JobOptions | null>(null)
@@ -77,7 +79,7 @@ export function JobsPage() {
     jobsApi
       .list({
         page,
-        limit: 10,
+        limit,
         search: search || undefined,
         status: status === "all" ? undefined : status,
       })
@@ -87,7 +89,7 @@ export function JobsPage() {
       })
       .catch((caught) => setError(apiError(caught)))
       .finally(() => setLoading(false))
-  }, [page, search, status])
+  }, [page, search, status, limit])
 
   useEffect(() => {
     load()
@@ -287,6 +289,25 @@ export function JobsPage() {
                 </SelectContent>
               </Select>
             </div>
+            <div className="w-28 space-y-1">
+              <Label className="text-xs text-muted-foreground">Per page</Label>
+              <Select
+                value={String(limit)}
+                onValueChange={(value) => {
+                  setPage(1)
+                  setLimit(Number(value))
+                }}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="20">20</SelectItem>
+                  <SelectItem value="50">50</SelectItem>
+                  <SelectItem value="100">100</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
             <Button variant="outline" onClick={() => load()}>
               Refresh
             </Button>
@@ -341,7 +362,16 @@ export function JobsPage() {
                     </TableCell>
                     <TableCell className="hidden md:table-cell">{job.dieType?.name}</TableCell>
                     <TableCell className="hidden lg:table-cell">
-                      {job.currentStage?.name ?? "—"}
+                      {job.status === "in_progress" && job.currentStage ? (
+                        <span className="flex items-center gap-2">
+                          <PulseDot className="text-primary" size="size-2" />
+                          <span className="font-medium">{job.currentStage.name}</span>
+                        </span>
+                      ) : (
+                        <span className="text-muted-foreground">
+                          {job.currentStage?.name ?? "—"}
+                        </span>
+                      )}
                     </TableCell>
                     <TableCell className="hidden text-sm text-muted-foreground sm:table-cell">
                       {formatDate(job.createdAt)}

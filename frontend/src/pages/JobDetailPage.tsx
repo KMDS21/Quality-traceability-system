@@ -245,7 +245,7 @@ export function JobDetailPage() {
                     ) : log?.result === "pass" ? (
                       <CheckCircle2 className="mt-0.5 size-5 text-emerald-600" />
                     ) : isCurrent ? (
-                      <Clock className="mt-0.5 size-5 text-amber-600" />
+                      <Clock className="mt-0.5 size-5 text-amber-600 motion-safe:animate-pulse" />
                     ) : (
                       <Circle className="mt-0.5 size-5 text-muted-foreground" />
                     )}
@@ -254,7 +254,15 @@ export function JobDetailPage() {
                         <p className="font-medium">
                           {stage.orderNo}. {stage.name}
                         </p>
-                        {isCurrent && <Badge>Current</Badge>}
+                        {isCurrent && (
+                          <Badge className="gap-1.5">
+                            <span className="relative flex size-1.5">
+                              <span className="absolute inline-flex size-full rounded-full bg-primary-foreground opacity-60 motion-safe:animate-ping" />
+                              <span className="relative inline-flex size-1.5 rounded-full bg-primary-foreground" />
+                            </span>
+                            Current
+                          </Badge>
+                        )}
                         {log && (
                           <Badge
                             variant="outline"
