@@ -29,7 +29,6 @@ const userUpdate = z.object({
 
 const supplierCreate = z.object({
   name: z.string().trim().min(2).max(160),
-  contact: z.string().trim().max(200).optional().nullable(),
   notes: z.string().trim().max(2000).optional().nullable(),
   isActive: z.boolean().optional(),
 })

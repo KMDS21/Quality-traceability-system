@@ -11,7 +11,6 @@ export interface User {
 export interface Supplier {
   id: number
   name: string
-  contact?: string | null
   notes?: string | null
   isActive: boolean
 }

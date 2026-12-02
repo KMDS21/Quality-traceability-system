@@ -23,4 +23,9 @@ const update = asyncHandler(async (req, res) => {
   res.json({ data: record })
 })
 
-module.exports = { list, create, update }
+const remove = asyncHandler(async (req, res) => {
+  const result = await importedDieService.remove(req.params.id, req.user)
+  res.json({ data: result })
+})
+
+module.exports = { list, create, update, remove }

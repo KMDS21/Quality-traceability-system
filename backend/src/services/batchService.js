@@ -1,8 +1,10 @@
 const { Op } = require("sequelize")
+const sequelize = require("../config/database")
 const { MaterialBatch, Supplier, Plant, Job } = require("../models")
 const ApiError = require("../utils/ApiError")
 const auditService = require("./auditService")
 const jobService = require("./jobService")
+const { purgeJobs } = require("./jobPurgeService")
 
 const batchIncludes = [
   { model: Supplier, as: "supplier", attributes: ["id", "name"] },
@@ -112,4 +114,34 @@ async function jobs(id, query) {
   return { batch, jobs: rows, total }
 }
 
-module.exports = { list, findById, findByBatchNo, get, create, update, jobs }
+async function remove(id, actor) {
+  return sequelize.transaction(async (transaction) => {
+    const batch = await MaterialBatch.findByPk(id, { transaction })
+    if (!batch) throw ApiError.notFound("Material batch not found")
+
+    const jobIds = (
+      await Job.findAll({
+        where: { materialBatchId: id },
+        attributes: ["id"],
+        transaction,
+      })
+    ).map((job) => job.id)
+
+    await purgeJobs(jobIds, transaction)
+    await batch.destroy({ transaction })
+
+    await auditService.record({
+      userId: actor.id,
+      action: "delete",
+      entity: "material_batch",
+      entityId: id,
+      oldValue: batch,
+      newValue: { deletedJobs: jobIds.length },
+      transaction,
+    })
+
+    return { id: Number(id), deletedJobs: jobIds.length }
+  })
+}
+
+module.exports = { list, findById, findByBatchNo, get, create, update, jobs, remove }

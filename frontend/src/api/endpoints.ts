@@ -85,6 +85,8 @@ export const resourcesApi = {
     unwrap<T>(api.post(path, payload)),
   update: <T>(path: string, id: number, payload: Record<string, unknown>) =>
     unwrap<T>(api.patch(`${path}/${id}`, payload)),
+  remove: (path: string, id: number | string) =>
+    unwrap<{ id: number }>(api.delete(`${path}/${id}`)),
 }
 
 export const usersApi = {

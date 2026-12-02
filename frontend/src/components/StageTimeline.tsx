@@ -8,6 +8,12 @@ interface StageTimelineProps {
   stages: ProcessStage[]
   results: Record<number, StageResult>
   currentStageId?: number
+  /**
+   * Plain mode keeps the colour coding (green pass, red fail) but drops the
+   * Passed/Failed/Pending words and the ✓/✕ markers, so only the current stage
+   * shows the animated in-progress state.
+   */
+  plain?: boolean
   className?: string
 }
 
@@ -15,6 +21,7 @@ export function StageTimeline({
   stages,
   results,
   currentStageId,
+  plain = false,
   className,
 }: StageTimelineProps) {
   if (stages.length === 0) return null
@@ -58,22 +65,45 @@ export function StageTimeline({
                 "relative z-10 grid size-8 shrink-0 place-items-center rounded-full border-2 bg-background transition-colors",
                 isDone && "border-emerald-600 bg-emerald-600 text-white",
                 isFailed && "border-red-600 bg-red-600 text-white",
-                isCurrent && "border-primary text-primary",
+                isCurrent && (plain ? "border-blue-600 text-blue-600" : "border-primary text-primary"),
                 !isDone && !isFailed && !isCurrent && "border-muted-foreground/30 text-muted-foreground"
               )}
             >
               {isCurrent && (
                 <>
-                  <span className="absolute inset-0 rounded-full bg-primary/25 motion-safe:animate-ping" />
-                  <span className="absolute inset-0 rounded-full ring-4 ring-primary/15" />
+                  <span
+                    className={cn(
+                      "absolute inset-0 rounded-full motion-safe:animate-ping",
+                      plain ? "bg-blue-500/25" : "bg-primary/25"
+                    )}
+                  />
+                  <span
+                    className={cn(
+                      "absolute inset-0 rounded-full ring-4",
+                      plain ? "ring-blue-500/15" : "ring-primary/15"
+                    )}
+                  />
                 </>
               )}
               {isDone ? (
-                <Check className="relative size-4" />
+                plain ? (
+                  <span className="relative size-2.5 rounded-full bg-white" />
+                ) : (
+                  <Check className="relative size-4" />
+                )
               ) : isFailed ? (
-                <X className="relative size-4" />
+                plain ? (
+                  <span className="relative size-2.5 rounded-full bg-white" />
+                ) : (
+                  <X className="relative size-4" />
+                )
               ) : isCurrent ? (
-                <span className="relative size-2.5 rounded-full bg-primary motion-safe:animate-pulse" />
+                <span
+                  className={cn(
+                    "relative size-2.5 rounded-full motion-safe:animate-pulse",
+                    plain ? "bg-blue-500" : "bg-primary"
+                  )}
+                />
               ) : (
                 <span className="size-2 rounded-full bg-muted-foreground/40" />
               )}
@@ -96,17 +126,19 @@ export function StageTimeline({
                 {stage.workstation.name}
               </span>
             )}
-            <span
-              className={cn(
-                "text-[10px] tracking-wide uppercase",
-                isCurrent && "font-semibold text-primary",
-                isDone && "text-emerald-700 dark:text-emerald-400",
-                isFailed && "font-semibold text-red-700 dark:text-red-400",
-                !isDone && !isFailed && !isCurrent && "text-muted-foreground/70"
-              )}
-            >
-              {isCurrent ? "In progress" : isDone ? "Passed" : isFailed ? "Failed" : "Pending"}
-            </span>
+            {!plain && (
+              <span
+                className={cn(
+                  "text-[10px] tracking-wide uppercase",
+                  isCurrent && "font-semibold text-primary",
+                  isDone && "text-emerald-700 dark:text-emerald-400",
+                  isFailed && "font-semibold text-red-700 dark:text-red-400",
+                  !isDone && !isFailed && !isCurrent && "text-muted-foreground/70"
+                )}
+              >
+                {isCurrent ? "In progress" : isDone ? "Passed" : isFailed ? "Failed" : "Pending"}
+              </span>
+            )}
           </li>
         )
       })}

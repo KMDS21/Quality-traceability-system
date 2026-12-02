@@ -49,4 +49,19 @@ async function update(id, payload, actor) {
   return workstation
 }
 
-module.exports = { list, create, update }
+async function remove(id, actor) {
+  const workstation = await Workstation.findByPk(id)
+  if (!workstation) throw ApiError.notFound("Workstation not found")
+  const before = workstation.toJSON()
+  await workstation.destroy()
+  await auditService.record({
+    userId: actor.id,
+    action: "delete",
+    entity: "workstation",
+    entityId: id,
+    oldValue: before,
+  })
+  return { id: Number(id) }
+}
+
+module.exports = { list, create, update, remove }

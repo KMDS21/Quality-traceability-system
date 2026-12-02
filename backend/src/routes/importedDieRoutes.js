@@ -17,5 +17,6 @@ router.patch(
   validate(importedDieCreate.partial()),
   controller.update
 )
+router.delete("/:id", authorize("admin"), controller.remove)
 
 module.exports = router

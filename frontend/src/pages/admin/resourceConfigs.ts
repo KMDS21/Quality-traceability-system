@@ -9,18 +9,18 @@ const activeField = {
 export const resourceConfigs: Record<string, ResourceConfig> = {
   suppliers: {
     title: "Suppliers",
-    description: "The companies whose raw material is traced. Deactivate rather than delete.",
+    description: "The companies whose raw material is traced.",
     path: "/suppliers",
     searchable: true,
+    deletable: true,
+    deleteWarning: "Deleting a supplier also deletes its material batches and their jobs.",
     columns: [
       { key: "name", label: "Name" },
-      { key: "contact", label: "Contact" },
       { key: "notes", label: "Notes" },
       { key: "isActive", label: "Status", format: "boolean" },
     ],
     fields: [
       { name: "name", label: "Name", required: true },
-      { name: "contact", label: "Contact" },
       { name: "notes", label: "Notes", type: "textarea" },
       activeField,
     ],
@@ -31,6 +31,8 @@ export const resourceConfigs: Record<string, ResourceConfig> = {
     description: "Factory sites where batches are received and jobs run.",
     path: "/plants",
     searchable: true,
+    deletable: true,
+    deleteWarning: "Deleting a plant also deletes its batches and their jobs.",
     columns: [
       { key: "name", label: "Name" },
       { key: "location", label: "Location" },
@@ -48,6 +50,8 @@ export const resourceConfigs: Record<string, ResourceConfig> = {
     description: "One delivery from one supplier. Batch number is unique per supplier.",
     path: "/batches",
     searchable: true,
+    deletable: true,
+    deleteWarning: "Deleting a batch also deletes its jobs.",
     columns: [
       { key: "batchNo", label: "Batch" },
       { key: "supplier.name", label: "Supplier" },
@@ -94,6 +98,7 @@ export const resourceConfigs: Record<string, ResourceConfig> = {
     description: "The physical places on the floor where a stage runs.",
     path: "/workstations",
     searchable: true,
+    deletable: true,
     columns: [
       { key: "name", label: "Name" },
       { key: "location", label: "Location" },
@@ -140,6 +145,8 @@ export const resourceConfigs: Record<string, ResourceConfig> = {
     description: "The products the factory makes from the raw material.",
     path: "/die-types",
     searchable: true,
+    deletable: true,
+    deleteWarning: "Deleting a die type also deletes the jobs that use it.",
     columns: [
       { key: "name", label: "Name" },
       { key: "isActive", label: "Status", format: "boolean" },
@@ -152,6 +159,7 @@ export const resourceConfigs: Record<string, ResourceConfig> = {
     description: "Categories required whenever a stage is marked Fail.",
     path: "/fail-reasons",
     array: true,
+    deletable: true,
     params: { includeInactive: true },
     columns: [
       { key: "name", label: "Reason" },
@@ -199,6 +207,7 @@ export const resourceConfigs: Record<string, ResourceConfig> = {
     description: "Dies bought in finished form. They never appear in production analytics.",
     path: "/imported-dies",
     searchable: true,
+    deletable: true,
     columns: [
       { key: "refNo", label: "Reference" },
       { key: "dieType", label: "Die type" },

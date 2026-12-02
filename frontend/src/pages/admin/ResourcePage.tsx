@@ -3,6 +3,16 @@ import type { FormEvent } from "react"
 import { api, apiError } from "@/api/client"
 import { resourcesApi } from "@/api/endpoints"
 import { Alert, AlertDescription } from "@/components/ui/alert"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader } from "@/components/ui/card"
@@ -34,7 +44,7 @@ import {
 } from "@/components/ui/table"
 import { Textarea } from "@/components/ui/textarea"
 import { formatDate } from "@/lib/format"
-import { ArrowDown, ArrowUp, Pencil, Plus } from "lucide-react"
+import { ArrowDown, ArrowUp, Pencil, Plus, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 
 export interface ResourceField {
@@ -64,6 +74,8 @@ export interface ResourceConfig {
   array?: boolean
   searchable?: boolean
   reorderable?: boolean
+  deletable?: boolean
+  deleteWarning?: string
   params?: Record<string, unknown>
   columns: ResourceColumn[]
   fields: ResourceField[]
@@ -111,6 +123,8 @@ export function ResourcePage({ config }: { config: ResourceConfig }) {
   const [addName, setAddName] = useState("")
   const [addLocation, setAddLocation] = useState("")
   const [adding, setAdding] = useState(false)
+  const [deleting, setDeleting] = useState<Row | null>(null)
+  const [removing, setRemoving] = useState(false)
 
   const load = useCallback(() => {
     setLoading(true)
@@ -262,6 +276,25 @@ export function ResourcePage({ config }: { config: ResourceConfig }) {
     }
   }
 
+  const confirmDelete = async () => {
+    if (!deleting) return
+    setRemoving(true)
+    try {
+      await resourcesApi.remove(config.path, Number(deleting.id))
+      toast.success(
+        `${String(
+          deleting.name ?? deleting.batchNo ?? deleting.refNo ?? config.title
+        )} deleted`
+      )
+      setDeleting(null)
+      load()
+    } catch (caught) {
+      toast.error(apiError(caught))
+    } finally {
+      setRemoving(false)
+    }
+  }
+
   const move = async (index: number, direction: -1 | 1) => {
     const next = [...rows]
     const target = index + direction
@@ -367,6 +400,17 @@ export function ResourcePage({ config }: { config: ResourceConfig }) {
                         >
                           <Pencil className="size-4" />
                         </Button>
+                        {config.deletable && (
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="text-muted-foreground hover:text-destructive"
+                            onClick={() => setDeleting(row)}
+                            aria-label="Delete"
+                          >
+                            <Trash2 className="size-4" />
+                          </Button>
+                        )}
                       </div>
                     </TableCell>
                   </TableRow>
@@ -520,6 +564,39 @@ export function ResourcePage({ config }: { config: ResourceConfig }) {
           </form>
         </DialogContent>
       </Dialog>
+
+      <AlertDialog
+        open={deleting !== null}
+        onOpenChange={(open) => {
+          if (!open && !removing) setDeleting(null)
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              Delete{" "}
+              {String(deleting?.name ?? deleting?.batchNo ?? deleting?.refNo ?? "this record")}?
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {config.deleteWarning ? `${config.deleteWarning} ` : ""}
+              This cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={removing}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={removing}
+              onClick={(event) => {
+                event.preventDefault()
+                confirmDelete()
+              }}
+              className="bg-destructive text-white hover:bg-destructive/90"
+            >
+              {removing ? "Deleting..." : "Delete"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }

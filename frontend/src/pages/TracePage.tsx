@@ -1,10 +1,9 @@
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import type { FormEvent } from "react"
 import { useSearchParams } from "react-router-dom"
 import { resourcesApi, traceApi } from "@/api/endpoints"
 import { apiError } from "@/api/client"
 import type {
-  ProcessStage,
   StageLog,
   Supplier,
   TraceBatch,
@@ -92,7 +91,6 @@ export function TracePage() {
   const [batchNo, setBatchNo] = useState("")
   const [batchLimit, setBatchLimit] = useState(20)
   const [suppliers, setSuppliers] = useState<Supplier[]>([])
-  const [stages, setStages] = useState<ProcessStage[]>([])
   const [supplierId, setSupplierId] = useState("")
   const [jobResult, setJobResult] = useState<TraceJob | null>(null)
   const [batchResult, setBatchResult] = useState<TraceBatch | null>(null)
@@ -105,10 +103,6 @@ export function TracePage() {
       .suppliers()
       .then((result) => setSuppliers(result.data))
       .catch(() => setSuppliers([]))
-    resourcesApi
-      .stages()
-      .then(setStages)
-      .catch(() => setStages([]))
   }, [])
 
   const run = async (action: () => Promise<void>) => {
@@ -181,9 +175,13 @@ export function TracePage() {
     },
     {}
   )
-  const orderedStages = [...stages]
-    .filter((stage) => stage.isActive || stageResults[stage.id])
-    .sort((a, b) => a.orderNo - b.orderNo)
+  const orderedStages = useMemo(() => {
+    const sequence = jobResult?.job.stageSequence
+    if (!sequence || sequence.length === 0) return []
+    return [...sequence]
+      .sort((a, b) => a.orderNo - b.orderNo)
+      .map((row) => ({ ...row.stage, orderNo: row.orderNo }))
+  }, [jobResult])
   const completedStageIds = new Set(Object.keys(stageResults).map(Number))
   const completedStages = orderedStages.filter((stage) => completedStageIds.has(stage.id))
   const progressPercent =
@@ -273,8 +271,8 @@ export function TracePage() {
                       {jobResult.job.status === "in_progress" ? (
                         <>
                           <span className="relative flex size-2.5 shrink-0">
-                            <span className="absolute inline-flex size-full rounded-full bg-primary opacity-60 motion-safe:animate-ping" />
-                            <span className="relative inline-flex size-2.5 rounded-full bg-primary" />
+                            <span className="absolute inline-flex size-full rounded-full bg-blue-500 opacity-60 motion-safe:animate-ping" />
+                            <span className="relative inline-flex size-2.5 rounded-full bg-blue-500" />
                           </span>
                           <span>{jobResult.job.currentStage?.name ?? "—"}</span>
                         </>
@@ -294,6 +292,7 @@ export function TracePage() {
                       stages={orderedStages}
                       results={stageResults}
                       currentStageId={currentStageId}
+                      plain
                     />
                     <Progress value={progressPercent} />
                     <p className="text-xs text-muted-foreground">
@@ -488,7 +487,7 @@ export function TracePage() {
               <CardHeader>
                 <CardTitle>{supplierResult.supplier.name}</CardTitle>
                 <CardDescription>
-                  {supplierResult.total} batches · {supplierResult.supplier.contact ?? "No contact"}
+                  {supplierResult.total} material batches
                 </CardDescription>
               </CardHeader>
               <CardContent>

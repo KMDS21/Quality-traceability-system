@@ -50,4 +50,19 @@ async function update(id, payload, actor) {
   return record
 }
 
-module.exports = { list, create, update }
+async function remove(id, actor) {
+  const record = await ImportedDie.findByPk(id)
+  if (!record) throw ApiError.notFound("Imported die not found")
+  const before = record.toJSON()
+  await record.destroy()
+  await auditService.record({
+    userId: actor.id,
+    action: "delete",
+    entity: "imported_die",
+    entityId: id,
+    oldValue: before,
+  })
+  return { id: Number(id) }
+}
+
+module.exports = { list, create, update, remove }

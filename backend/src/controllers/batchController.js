@@ -35,4 +35,9 @@ const jobs = asyncHandler(async (req, res) => {
   res.json({ data: result })
 })
 
-module.exports = { list, get, create, update, jobs }
+const remove = asyncHandler(async (req, res) => {
+  const result = await batchService.remove(req.params.id, req.user)
+  res.json({ data: result })
+})
+
+module.exports = { list, get, create, update, jobs, remove }

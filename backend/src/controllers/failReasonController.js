@@ -18,4 +18,9 @@ const update = asyncHandler(async (req, res) => {
   res.json({ data: reason })
 })
 
-module.exports = { list, create, update }
+const remove = asyncHandler(async (req, res) => {
+  const result = await failReasonService.remove(req.params.id, req.user)
+  res.json({ data: result })
+})
+
+module.exports = { list, create, update, remove }
