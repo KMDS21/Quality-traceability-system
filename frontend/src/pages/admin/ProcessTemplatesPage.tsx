@@ -35,7 +35,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { formatHours } from "@/lib/format"
-import { ArrowDown, ArrowUp, Plus, Trash2, X } from "lucide-react"
+import { ArrowDown, ArrowUp, Download, Loader2, Plus, Trash2, X } from "lucide-react"
 import { toast } from "sonner"
 
 interface StageRow {
@@ -84,7 +84,7 @@ function TemplateEditor({
   complexity: Complexity
   existing: ProcessTemplate | undefined
   stages: ProcessStage[]
-  onSaved: () => Promise<void>
+  onSaved: (template: ProcessTemplate) => void
 }) {
   const [rows, setRows] = useState<StageRow[]>(() => savedRows(existing))
   const [saving, setSaving] = useState(false)
@@ -126,7 +126,7 @@ function TemplateEditor({
 
     setSaving(true)
     try {
-      await processTemplatesApi.save({
+      const saved = await processTemplatesApi.save({
         plateTypeId: plate.id,
         complexity,
         stages: rows.map((row) => ({
@@ -135,7 +135,7 @@ function TemplateEditor({
         })),
       })
       toast.success("Process template saved")
-      await onSaved()
+      onSaved(saved)
     } catch (caught) {
       toast.error(apiError(caught))
     } finally {
@@ -297,6 +297,7 @@ export function ProcessTemplatesPage() {
   const [complexity, setComplexity] = useState<Complexity>("none")
   const [deleting, setDeleting] = useState<ProcessTemplate | null>(null)
   const [removing, setRemoving] = useState(false)
+  const [exporting, setExporting] = useState(false)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -376,10 +377,41 @@ export function ProcessTemplatesPage() {
     }
   }
 
+  const handleSaved = useCallback((saved: ProcessTemplate) => {
+    setTemplates((current) => {
+      const index = current.findIndex((template) => template.id === saved.id)
+      if (index === -1) return [...current, saved]
+      const next = [...current]
+      next[index] = saved
+      return next
+    })
+  }, [])
+
   const openTemplate = (template: ProcessTemplate) => {
     setDieTypeId(String(template.plateType?.dieTypeId ?? ""))
     setPlateTypeId(String(template.plateTypeId))
     setComplexity(template.complexity)
+    requestAnimationFrame(() => {
+      document
+        .getElementById("template-editor")
+        ?.scrollIntoView({ behavior: "smooth", block: "start" })
+    })
+  }
+
+  const handleExport = async () => {
+    if (templates.length === 0) return
+    setExporting(true)
+    try {
+      const { downloadProcessTemplatesReport } = await import(
+        "@/lib/pdf/processTemplatesReport"
+      )
+      downloadProcessTemplatesReport(templates)
+      toast.success("PDF downloaded")
+    } catch {
+      toast.error("Could not create the PDF")
+    } finally {
+      setExporting(false)
+    }
   }
 
   const missingSetup = plateTypes.length === 0 || stages.length === 0
@@ -409,7 +441,7 @@ export function ProcessTemplatesPage() {
         </Alert>
       )}
 
-      <Card>
+      <Card id="template-editor" className="scroll-mt-4">
         <CardHeader>
           <CardTitle className="text-base">Template editor</CardTitle>
         </CardHeader>
@@ -484,7 +516,7 @@ export function ProcessTemplatesPage() {
                   complexity={complexity}
                   existing={existing}
                   stages={stages}
-                  onSaved={load}
+                  onSaved={handleSaved}
                 />
               ) : (
                 <p className="rounded-md border border-dashed p-6 text-center text-sm text-muted-foreground">
@@ -499,8 +531,21 @@ export function ProcessTemplatesPage() {
       </Card>
 
       <Card>
-        <CardHeader>
+        <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0">
           <CardTitle className="text-base">Saved templates</CardTitle>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleExport}
+            disabled={exporting || templates.length === 0}
+          >
+            {exporting ? (
+              <Loader2 className="mr-2 size-4 animate-spin" />
+            ) : (
+              <Download className="mr-2 size-4" />
+            )}
+            {exporting ? "Creating..." : "Download PDF"}
+          </Button>
         </CardHeader>
         <CardContent>
           {loading ? (
