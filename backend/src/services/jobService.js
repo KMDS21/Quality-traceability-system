@@ -380,6 +380,14 @@ async function actOnCurrentStage(jobId, payload, actor) {
       }
     }
 
+    // The final pass finishes the job, so the measured hardness is mandatory.
+    const nextEntry = payload.result === "pass" ? nextInSequence(sequence, current.id) : null
+    const finishing = payload.result === "pass" && !nextEntry
+    const hardness = payload.hardness?.trim() || null
+    if (finishing && !hardness) {
+      throw ApiError.unprocessable("Enter the final hardness before finishing the job")
+    }
+
     const maxAttempt = await JobStageLog.max("attemptNo", {
       where: { jobId: job.id, stageId: current.id },
       transaction,
@@ -413,26 +421,27 @@ async function actOnCurrentStage(jobId, payload, actor) {
     )
 
     const before = { status: job.status, currentStageId: job.currentStageId }
-    let nextEntry = null
 
     if (payload.result === "fail") {
       await job.update(
         { status: "failed", finishedAt: completedAt, currentStageStartedAt: null },
         { transaction }
       )
+    } else if (nextEntry) {
+      await job.update(
+        { currentStageId: nextEntry.stageId, currentStageStartedAt: completedAt },
+        { transaction }
+      )
     } else {
-      nextEntry = nextInSequence(sequence, current.id)
-      if (nextEntry) {
-        await job.update(
-          { currentStageId: nextEntry.stageId, currentStageStartedAt: completedAt },
-          { transaction }
-        )
-      } else {
-        await job.update(
-          { status: "completed", finishedAt: completedAt, currentStageStartedAt: null },
-          { transaction }
-        )
-      }
+      await job.update(
+        {
+          status: "completed",
+          finishedAt: completedAt,
+          currentStageStartedAt: null,
+          hardness,
+        },
+        { transaction }
+      )
     }
 
     await auditService.record({
@@ -447,6 +456,7 @@ async function actOnCurrentStage(jobId, payload, actor) {
         stageName: current.name,
         failReasonId: failReason ? failReason.id : null,
         note: payload.note || null,
+        hardness: finishing ? hardness : undefined,
         status: payload.result === "fail" ? "failed" : nextEntry ? "in_progress" : "completed",
       },
       transaction,

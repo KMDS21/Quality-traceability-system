@@ -149,6 +149,7 @@ const jobAction = z.object({
   failReasonId: optionalId,
   note: z.string().trim().max(2000).optional().nullable(),
   completedAt: z.string().trim().optional().nullable(),
+  hardness: z.string().trim().max(60).optional().nullable(),
 })
 
 const jobUpdate = z.object({

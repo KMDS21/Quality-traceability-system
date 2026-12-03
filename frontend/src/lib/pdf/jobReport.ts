@@ -267,6 +267,10 @@ export function buildJobReport(
     ["Plant", job.plant?.name ?? "—"],
     ["Plant location", job.plant?.location ?? "—"],
   ]
+
+  if (job.hardness) {
+    assetFields.push(["Final hardness", job.hardness])
+  }
   const assetWidth = PAGE.contentWidth / 3
   for (let index = 0; index < assetFields.length; index += 3) {
     ensure(11)

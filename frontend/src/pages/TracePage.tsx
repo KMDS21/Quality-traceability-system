@@ -287,8 +287,16 @@ export function TracePage() {
                 <CardHeader>
                   <CardTitle>{jobResult.job.jobNo}</CardTitle>
                   <CardDescription>
+                    {jobResult.job.section?.reference?.referenceNo
+                      ? `${jobResult.job.section.reference.referenceNo} / ${
+                          jobResult.job.section.sectionNo
+                        }${jobResult.job.dieNo ? ` · D${jobResult.job.dieNo}` : ""} · `
+                      : ""}
                     {jobResult.job.dieType?.name} · {jobResult.job.plant?.name} ·{" "}
                     {formatDate(jobResult.job.createdAt)}
+                    {jobResult.job.hardness
+                      ? ` · Hardness ${jobResult.job.hardness}`
+                      : ""}
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

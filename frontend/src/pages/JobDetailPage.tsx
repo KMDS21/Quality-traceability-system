@@ -98,6 +98,7 @@ export function JobDetailPage() {
   const [failReasonId, setFailReasonId] = useState("")
   const [failNote, setFailNote] = useState("")
   const [finishAt, setFinishAt] = useState("")
+  const [hardness, setHardness] = useState("")
   const [now, setNow] = useState(() => Date.now())
   const [exporting, setExporting] = useState(false)
   const [editOpen, setEditOpen] = useState(false)
@@ -240,11 +241,13 @@ export function JobDetailPage() {
 
   const openPass = () => {
     setFinishAt(toLocalInput(new Date()))
+    setHardness("")
     setConfirmPass(true)
   }
 
   const openFail = () => {
     setFinishAt(toLocalInput(new Date()))
+    setHardness("")
     setFailOpen(true)
   }
 
@@ -257,6 +260,7 @@ export function JobDetailPage() {
         failReasonId: result === "fail" ? Number(failReasonId) : null,
         note: result === "fail" ? failNote || null : null,
         completedAt: finishAt ? new Date(finishAt).toISOString() : undefined,
+        hardness: result === "pass" ? hardness.trim() || undefined : undefined,
       })
       setJob(updated)
       setConfirmPass(false)
@@ -264,6 +268,7 @@ export function JobDetailPage() {
       setFailReasonId("")
       setFailNote("")
       setFinishAt("")
+      setHardness("")
       toast.success(result === "pass" ? "Stage passed" : "Job marked as failed")
     } catch (caught) {
       toast.error(apiError(caught))
@@ -296,6 +301,10 @@ export function JobDetailPage() {
   }
 
   const currentId = job.status === "in_progress" ? job.currentStage?.id : undefined
+  const isFinalStage =
+    job.status === "in_progress" &&
+    sequenceRows.length > 0 &&
+    Number(sequenceRows[sequenceRows.length - 1]?.stageId) === Number(job.currentStage?.id)
 
   return (
     <div className="space-y-6">
@@ -428,6 +437,12 @@ export function JobDetailPage() {
             <p className="text-xs text-muted-foreground uppercase">Created by</p>
             <p className="text-sm font-medium">{job.creator?.name ?? "—"}</p>
           </div>
+          {job.hardness ? (
+            <div>
+              <p className="text-xs text-muted-foreground uppercase">Final hardness</p>
+              <p className="text-sm font-medium">{job.hardness}</p>
+            </div>
+          ) : null}
         </CardContent>
       </Card>
 
@@ -646,10 +661,25 @@ export function JobDetailPage() {
               Stage time is finish time minus the stage start.
             </p>
           </div>
+          {isFinalStage && (
+            <div className="space-y-2">
+              <Label htmlFor="pass-hardness">Final hardness</Label>
+              <Input
+                id="pass-hardness"
+                required
+                value={hardness}
+                onChange={(event) => setHardness(event.target.value)}
+                placeholder="e.g. 58 HRC"
+              />
+              <p className="text-xs text-muted-foreground">
+                Required to finish the job. It is saved on the final quality record.
+              </p>
+            </div>
+          )}
           <AlertDialogFooter>
             <AlertDialogCancel disabled={acting}>Cancel</AlertDialogCancel>
             <AlertDialogAction
-              disabled={acting}
+              disabled={acting || (isFinalStage && !hardness.trim())}
               onClick={(event) => {
                 event.preventDefault()
                 act("pass")

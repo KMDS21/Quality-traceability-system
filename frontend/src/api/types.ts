@@ -175,6 +175,7 @@ export interface Job {
   } | null
   status: JobStatus
   notes?: string | null
+  hardness?: string | null
   currentStage?: ProcessStage | null
   currentStageStartedAt?: string | null
   finishedAt?: string | null

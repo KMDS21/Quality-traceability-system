@@ -27,6 +27,7 @@ module.exports = (sequelize) => {
         defaultValue: "in_progress",
       },
       notes: { type: DataTypes.TEXT, allowNull: true },
+      hardness: { type: DataTypes.STRING(60), allowNull: true },
       currentStageStartedAt: { type: DataTypes.DATE, allowNull: true },
       finishedAt: { type: DataTypes.DATE, allowNull: true },
     },
