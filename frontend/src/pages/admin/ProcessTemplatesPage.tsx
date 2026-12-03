@@ -26,14 +26,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
+import { DataTable } from "@/components/ui/data-table"
 import { formatHours } from "@/lib/format"
 import { ArrowDown, ArrowUp, Download, Loader2, Plus, Trash2, X } from "lucide-react"
 import { toast } from "sonner"
@@ -175,10 +168,10 @@ function TemplateEditor({
               return (
                 <div
                   key={`${row.stageId}-${index}`}
-                  className="flex flex-wrap items-center gap-2 border-b px-3 py-2 last:border-b-0"
+                  className="flex flex-wrap items-center gap-2 border-b px-3 py-2.5 last:border-b-0"
                 >
                   <span className="w-6 text-xs text-muted-foreground">{index + 1}.</span>
-                  <div className="min-w-40 flex-1">
+                  <div className="min-w-0 basis-full flex-1 sm:basis-0">
                     <p className="text-sm font-medium">
                       {stage?.name ?? `Stage ${row.stageId}`}
                     </p>
@@ -559,52 +552,61 @@ export function ProcessTemplatesPage() {
               No templates yet.
             </p>
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Die / plate / complexity</TableHead>
-                  <TableHead>Stages</TableHead>
-                  <TableHead>Planned total</TableHead>
-                  <TableHead className="text-right">Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {templates.map((template) => (
-                  <TableRow key={template.id}>
-                    <TableCell className="font-medium">{templateLabel(template)}</TableCell>
-                    <TableCell>{template.stages.length}</TableCell>
-                    <TableCell>
-                      {formatHours(
-                        template.stages.reduce(
-                          (sum, row) => sum + (Number(row.plannedHours) || 0),
-                          0
-                        )
-                      )}
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex justify-end gap-1">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => openTemplate(template)}
-                        >
-                          Open
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="text-muted-foreground hover:text-destructive"
-                          onClick={() => setDeleting(template)}
-                          aria-label="Delete"
-                        >
-                          <Trash2 className="size-4" />
-                        </Button>
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+            <DataTable
+              rows={templates}
+              rowKey={(template) => template.id}
+              columns={[
+                {
+                  key: "template",
+                  header: "Die / plate / complexity",
+                  title: true,
+                  cell: (template) => templateLabel(template),
+                },
+                {
+                  key: "stages",
+                  header: "Stages",
+                  cell: (template) => template.stages.length,
+                },
+                {
+                  key: "hours",
+                  header: "Planned total",
+                  cell: (template) =>
+                    formatHours(
+                      template.stages.reduce(
+                        (sum, row) => sum + (Number(row.plannedHours) || 0),
+                        0
+                      )
+                    ),
+                },
+                {
+                  key: "actions",
+                  header: "Actions",
+                  actions: true,
+                  headClassName: "text-right",
+                  className: "text-right",
+                  cell: (template) => (
+                    <div className="flex justify-end gap-1">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => openTemplate(template)}
+                      >
+                        Open
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="text-muted-foreground hover:text-destructive"
+                        onClick={() => setDeleting(template)}
+                        aria-label="Delete"
+                      >
+                        <Trash2 className="size-4" />
+                      </Button>
+                    </div>
+                  ),
+                },
+              ]}
+            />
           )}
         </CardContent>
       </Card>

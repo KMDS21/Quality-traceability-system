@@ -38,14 +38,7 @@ import {
 } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Textarea } from "@/components/ui/textarea"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
+import { DataTable } from "@/components/ui/data-table"
 import { formatDate, formatHours, titleCase } from "@/lib/format"
 import { Eye, Plus, Search, Trash2 } from "lucide-react"
 import { toast } from "sonner"
@@ -266,7 +259,7 @@ export function SectionsPage() {
         </div>
         <Dialog open={open} onOpenChange={handleOpenChange}>
           <DialogTrigger asChild>
-            <Button size="lg" className="gap-2 shadow-sm">
+            <Button size="lg" className="w-full gap-2 shadow-sm sm:w-auto">
               <Plus className="size-4" />
               New section
             </Button>
@@ -584,8 +577,8 @@ export function SectionsPage() {
 
       <Card>
         <CardHeader className="gap-3">
-          <div className="flex flex-wrap items-end gap-3">
-            <div className="min-w-48 flex-1 space-y-1">
+          <div className="grid gap-3 sm:flex sm:flex-wrap sm:items-end">
+            <div className="space-y-1 sm:min-w-48 sm:flex-1">
               <Label htmlFor="section-search" className="text-xs text-muted-foreground">
                 Search reference, section or rack
               </Label>
@@ -599,7 +592,7 @@ export function SectionsPage() {
                 placeholder="REF-2026-014, S-01 or R-12"
               />
             </div>
-            <div className="w-28 space-y-1">
+            <div className="space-y-1 sm:w-28">
               <Label className="text-xs text-muted-foreground">Per page</Label>
               <Select
                 value={String(limit)}
@@ -608,7 +601,7 @@ export function SectionsPage() {
                   setLimit(Number(value))
                 }}
               >
-                <SelectTrigger>
+                <SelectTrigger className="w-full">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -618,7 +611,7 @@ export function SectionsPage() {
                 </SelectContent>
               </Select>
             </div>
-            <Button variant="outline" onClick={() => load()}>
+            <Button variant="outline" className="w-full sm:w-auto" onClick={() => load()}>
               Refresh
             </Button>
           </div>
@@ -641,28 +634,35 @@ export function SectionsPage() {
               No sections match these filters.
             </p>
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Reference / section</TableHead>
-                  <TableHead className="hidden md:table-cell">Die / plate</TableHead>
-                  <TableHead>Rack</TableHead>
-                  <TableHead>Dies</TableHead>
-                  <TableHead className="hidden lg:table-cell">Raw material</TableHead>
-                  <TableHead className="hidden sm:table-cell">Created</TableHead>
-                  <TableHead className="text-right">Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {sections.map((section) => (
-                  <TableRow key={section.id}>
-                    <TableCell className="font-medium">
-                      <Link to={`/sections/${section.id}`} className="hover:underline">
+            <DataTable<Section>
+              rows={sections}
+              rowKey={(section) => section.id}
+              columns={[
+                {
+                  key: "reference",
+                  header: "Reference / section",
+                  title: true,
+                  cell: (section) => (
+                    <>
+                      <Link
+                        to={`/sections/${section.id}`}
+                        className="hover:underline"
+                      >
                         {section.reference?.referenceNo ?? "—"}
                       </Link>
-                      <p className="text-xs text-muted-foreground">{section.sectionNo}</p>
-                    </TableCell>
-                    <TableCell className="hidden md:table-cell">
+                      <p className="text-xs font-normal text-muted-foreground">
+                        {section.sectionNo}
+                      </p>
+                    </>
+                  ),
+                },
+                {
+                  key: "die",
+                  header: "Die / plate",
+                  headClassName: "hidden lg:table-cell",
+                  className: "hidden lg:table-cell",
+                  cell: (section) => (
+                    <>
                       <p className="text-sm">{section.dieType?.name ?? "—"}</p>
                       <p className="text-xs text-muted-foreground">
                         {[
@@ -674,15 +674,25 @@ export function SectionsPage() {
                           .filter(Boolean)
                           .join(" · ") || "—"}
                       </p>
-                    </TableCell>
-                    <TableCell>
-                      {section.rackNo ? (
-                        <Badge variant="outline">{section.rackNo}</Badge>
-                      ) : (
-                        <span className="text-sm text-muted-foreground">—</span>
-                      )}
-                    </TableCell>
-                    <TableCell>
+                    </>
+                  ),
+                },
+                {
+                  key: "rack",
+                  header: "Rack",
+                  cell: (section) =>
+                    section.rackNo ? (
+                      <Badge variant="outline">{section.rackNo}</Badge>
+                    ) : (
+                      <span className="text-sm text-muted-foreground">—</span>
+                    ),
+                },
+                {
+                  key: "dies",
+                  header: "Dies",
+                  mobileLabel: "Dies",
+                  cell: (section) => (
+                    <>
                       <p className="text-sm font-medium">
                         {section.progress.total}{" "}
                         {section.progress.total === 1 ? "die" : "dies"}
@@ -693,49 +703,71 @@ export function SectionsPage() {
                           ? ` · ${section.progress.failed} failed`
                           : ""}
                       </p>
-                    </TableCell>
-                    <TableCell className="hidden lg:table-cell">
+                    </>
+                  ),
+                },
+                {
+                  key: "material",
+                  header: "Raw material",
+                  headClassName: "hidden lg:table-cell",
+                  className: "hidden lg:table-cell",
+                  cell: (section) => (
+                    <>
                       <p className="text-sm">{section.batch?.materialType ?? "—"}</p>
                       <p className="text-xs text-muted-foreground">
                         {section.batch?.supplier?.name ?? ""}
                       </p>
-                    </TableCell>
-                    <TableCell className="hidden text-sm text-muted-foreground sm:table-cell">
-                      {formatDate(section.createdAt)}
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex justify-end gap-2">
-                        <Button size="sm" variant="outline" asChild>
-                          <Link to={`/sections/${section.id}`}>
-                            <Eye className="size-4 sm:mr-1.5" />
-                            <span className="hidden sm:inline">Open</span>
-                          </Link>
-                        </Button>
-                        <Button size="sm" variant="outline" asChild>
-                          <Link to={`/jobs?search=${encodeURIComponent(section.sectionNo)}`}>
-                            <Search className="size-4 sm:mr-1.5" />
-                            <span className="hidden sm:inline">Jobs</span>
-                          </Link>
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          className="text-muted-foreground hover:text-destructive"
-                          onClick={() => setDeleting(section)}
-                          aria-label="Delete section"
+                    </>
+                  ),
+                },
+                {
+                  key: "created",
+                  header: "Created",
+                  headClassName: "hidden sm:table-cell",
+                  className: "hidden text-sm text-muted-foreground sm:table-cell",
+                  cell: (section) => formatDate(section.createdAt),
+                },
+                {
+                  key: "actions",
+                  header: "Actions",
+                  actions: true,
+                  headClassName: "text-right",
+                  className: "text-right",
+                  cell: (section) => (
+                    <div className="flex justify-end gap-2">
+                      <Button size="sm" variant="outline" asChild>
+                        <Link to={`/sections/${section.id}`}>
+                          <Eye className="size-4 md:mr-0 md:size-4" />
+                          <span className="md:hidden">Open</span>
+                        </Link>
+                      </Button>
+                      <Button size="sm" variant="outline" asChild>
+                        <Link
+                          to={`/jobs?search=${encodeURIComponent(section.sectionNo)}`}
                         >
-                          <Trash2 className="size-4" />
-                        </Button>
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                          <Search className="size-4" />
+                          <span className="md:hidden">Jobs</span>
+                        </Link>
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="text-muted-foreground hover:text-destructive"
+                        onClick={() => setDeleting(section)}
+                        aria-label="Delete section"
+                      >
+                        <Trash2 className="size-4" />
+                        <span className="md:hidden">Delete</span>
+                      </Button>
+                    </div>
+                  ),
+                },
+              ]}
+            />
           )}
 
           {meta && meta.totalPages > 1 && (
-            <div className="mt-4 flex items-center justify-between text-sm text-muted-foreground">
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
               <span>
                 Page {meta.page} of {meta.totalPages} · {meta.total} sections
               </span>

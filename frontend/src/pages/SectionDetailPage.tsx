@@ -35,14 +35,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
+import { DataTable } from "@/components/ui/data-table"
 import { StatusBadge } from "@/components/StatusBadge"
 import { formatDate, formatDateTime, titleCase } from "@/lib/format"
 import { ArrowLeft, Download, Eye, Loader2, Plus, Save, Trash2 } from "lucide-react"
@@ -178,7 +171,7 @@ export function SectionDetailPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
@@ -192,14 +185,19 @@ export function SectionDetailPage() {
             {section.progress.total === 1 ? "die" : "dies"}
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <Button variant="outline" asChild>
+        <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+          <Button variant="outline" className="w-full sm:w-auto" asChild>
             <Link to="/sections">
               <ArrowLeft className="mr-2 size-4" />
               All sections
             </Link>
           </Button>
-          <Button variant="outline" onClick={exportPdf} disabled={exporting}>
+          <Button
+            variant="outline"
+            className="w-full sm:w-auto"
+            onClick={exportPdf}
+            disabled={exporting}
+          >
             {exporting ? (
               <Loader2 className="mr-2 size-4 animate-spin" />
             ) : (
@@ -207,13 +205,13 @@ export function SectionDetailPage() {
             )}
             {exporting ? "Creating..." : "Download PDF"}
           </Button>
-          <Button onClick={() => setAddOpen(true)}>
+          <Button className="w-full sm:w-auto" onClick={() => setAddOpen(true)}>
             <Plus className="mr-2 size-4" />
             Add die
           </Button>
           <Button
             variant="outline"
-            className="text-destructive hover:text-destructive"
+            className="w-full text-destructive hover:text-destructive sm:w-auto"
             onClick={() => setDeleteOpen(true)}
           >
             <Trash2 className="mr-2 size-4" />
@@ -231,6 +229,7 @@ export function SectionDetailPage() {
           <CardContent className="space-y-3">
             <div className="flex gap-2">
               <Input
+                className="min-w-0 flex-1"
                 value={rackNo}
                 onChange={(event) => setRackNo(event.target.value)}
                 placeholder="R-12"
@@ -309,49 +308,64 @@ export function SectionDetailPage() {
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Die</TableHead>
-                <TableHead>Job number</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead className="hidden md:table-cell">Current stage</TableHead>
-                <TableHead className="hidden sm:table-cell">Created</TableHead>
-                <TableHead className="text-right">Actions</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {section.dies.map((die) => (
-                <TableRow key={die.id}>
-                  <TableCell className="font-medium">D{die.dieNo}</TableCell>
-                  <TableCell>
-                    <Link to={`/jobs/${die.id}`} className="hover:underline">
-                      {die.jobNo}
-                    </Link>
-                  </TableCell>
-                  <TableCell>
-                    <StatusBadge status={die.status} />
-                  </TableCell>
-                  <TableCell className="hidden md:table-cell">
-                    {die.currentStage?.name ?? "—"}
-                  </TableCell>
-                  <TableCell className="hidden text-sm text-muted-foreground sm:table-cell">
-                    {formatDate(die.createdAt)}
-                  </TableCell>
-                  <TableCell>
-                    <div className="flex justify-end">
-                      <Button size="sm" variant="outline" asChild>
-                        <Link to={`/jobs/${die.id}`}>
-                          <Eye className="size-4 sm:mr-1.5" />
-                          <span className="hidden sm:inline">View</span>
-                        </Link>
-                      </Button>
-                    </div>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+          <DataTable
+            rows={section.dies}
+            rowKey={(die) => die.id}
+            columns={[
+              {
+                key: "die",
+                header: "Die",
+                title: true,
+                cell: (die) => `D${die.dieNo}`,
+              },
+              {
+                key: "job",
+                header: "Job number",
+                cell: (die) => (
+                  <Link to={`/jobs/${die.id}`} className="hover:underline">
+                    {die.jobNo}
+                  </Link>
+                ),
+              },
+              {
+                key: "status",
+                header: "Status",
+                trailing: true,
+                cell: (die) => <StatusBadge status={die.status} />,
+              },
+              {
+                key: "stage",
+                header: "Current stage",
+                headClassName: "hidden lg:table-cell",
+                className: "hidden lg:table-cell",
+                cell: (die) => die.currentStage?.name ?? "—",
+              },
+              {
+                key: "created",
+                header: "Created",
+                headClassName: "hidden sm:table-cell",
+                className: "hidden text-sm text-muted-foreground sm:table-cell",
+                cell: (die) => formatDate(die.createdAt),
+              },
+              {
+                key: "actions",
+                header: "Actions",
+                actions: true,
+                headClassName: "text-right",
+                className: "text-right",
+                cell: (die) => (
+                  <div className="flex justify-end">
+                    <Button size="sm" variant="outline" asChild>
+                      <Link to={`/jobs/${die.id}`}>
+                        <Eye className="size-4 md:mr-0" />
+                        <span className="md:hidden">View</span>
+                      </Link>
+                    </Button>
+                  </div>
+                ),
+              },
+            ]}
+          />
         </CardContent>
       </Card>
 

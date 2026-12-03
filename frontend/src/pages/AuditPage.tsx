@@ -12,14 +12,7 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
+import { DataTable } from "@/components/ui/data-table"
 import { formatDateTime, titleCase } from "@/lib/format"
 
 export function AuditPage() {
@@ -78,42 +71,62 @@ export function AuditPage() {
               ))}
             </div>
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>When</TableHead>
-                  <TableHead>User</TableHead>
-                  <TableHead>Action</TableHead>
-                  <TableHead>Entity</TableHead>
-                  <TableHead className="hidden lg:table-cell">Change</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {logs.map((log) => (
-                  <TableRow key={log.id}>
-                    <TableCell className="whitespace-nowrap text-sm">
+            <DataTable<AuditLog>
+              rows={logs}
+              rowKey={(log) => log.id}
+              columns={[
+                {
+                  key: "user",
+                  header: "User",
+                  title: true,
+                  cell: (log) => (
+                    <>
+                      <p>{log.user?.name ?? "System"}</p>
+                      <p className="text-xs font-normal text-muted-foreground">
+                        {log.user?.email}
+                      </p>
+                    </>
+                  ),
+                },
+                {
+                  key: "when",
+                  header: "When",
+                  cell: (log) => (
+                    <span className="whitespace-nowrap text-sm">
                       {formatDateTime(log.createdAt)}
-                    </TableCell>
-                    <TableCell>
-                      <p className="text-sm">{log.user?.name ?? "System"}</p>
-                      <p className="text-xs text-muted-foreground">{log.user?.email}</p>
-                    </TableCell>
-                    <TableCell>{titleCase(log.action)}</TableCell>
-                    <TableCell>
+                    </span>
+                  ),
+                },
+                {
+                  key: "action",
+                  header: "Action",
+                  cell: (log) => titleCase(log.action),
+                },
+                {
+                  key: "entity",
+                  header: "Entity",
+                  cell: (log) => (
+                    <>
                       {titleCase(log.entity)}
                       {log.entityId ? ` #${log.entityId}` : ""}
-                    </TableCell>
-                    <TableCell className="hidden max-w-md truncate text-xs text-muted-foreground lg:table-cell">
-                      {log.newValue ? JSON.stringify(log.newValue) : "—"}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                    </>
+                  ),
+                },
+                {
+                  key: "change",
+                  header: "Change",
+                  desktopOnly: true,
+                  headClassName: "hidden lg:table-cell",
+                  className:
+                    "hidden max-w-md truncate text-xs text-muted-foreground lg:table-cell",
+                  cell: (log) => (log.newValue ? JSON.stringify(log.newValue) : "—"),
+                },
+              ]}
+            />
           )}
 
           {meta && meta.totalPages > 1 && (
-            <div className="mt-4 flex items-center justify-between text-sm text-muted-foreground">
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
               <span>
                 Page {meta.page} of {meta.totalPages}
               </span>

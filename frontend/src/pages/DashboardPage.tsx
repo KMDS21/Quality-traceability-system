@@ -50,7 +50,7 @@ export function DashboardPage() {
 
   if (loading) {
     return (
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         {Array.from({ length: 4 }).map((_, index) => (
           <Skeleton key={index} className="h-28" />
         ))}
@@ -80,7 +80,7 @@ export function DashboardPage() {
         </p>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <Card>
           <CardHeader className="pb-2">
             <CardDescription>In progress</CardDescription>
@@ -144,12 +144,12 @@ export function DashboardPage() {
         </Card>
 
         <Card>
-          <CardHeader className="flex-row items-start justify-between">
+          <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
             <div>
               <CardTitle>Recent failures</CardTitle>
               <CardDescription>The latest jobs that ended as Failed.</CardDescription>
             </div>
-            <Button asChild variant="outline" size="sm">
+            <Button asChild variant="outline" size="sm" className="w-full sm:w-auto">
               <Link to="/jobs?status=failed">View all</Link>
             </Button>
           </CardHeader>
@@ -161,17 +161,17 @@ export function DashboardPage() {
               <Link
                 key={job.id}
                 to={`/jobs/${job.id}`}
-                className="flex items-center justify-between rounded-md border p-3 transition-colors hover:bg-muted"
+                className="flex flex-col gap-2 rounded-md border p-3 transition-colors hover:bg-muted sm:flex-row sm:items-center sm:justify-between"
               >
-                <div className="space-y-1">
+                <div className="min-w-0 space-y-1">
                   <p className="text-sm font-medium">{job.jobNo}</p>
                   <p className="text-xs text-muted-foreground">
                     {job.batch?.supplier?.name} · {job.batch?.materialType}
                   </p>
                 </div>
-                <div className="text-right">
+                <div className="flex items-center justify-between gap-2 sm:block sm:text-right">
                   <StatusBadge status={job.status} />
-                  <p className="mt-1 text-xs text-muted-foreground">
+                  <p className="text-xs text-muted-foreground sm:mt-1">
                     {formatDateTime(job.finishedAt)}
                   </p>
                 </div>
@@ -181,7 +181,7 @@ export function DashboardPage() {
         </Card>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4">
         <Card>
           <CardHeader className="pb-2">
             <CardDescription>Active raw materials</CardDescription>

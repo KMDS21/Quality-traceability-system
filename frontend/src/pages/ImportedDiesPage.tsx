@@ -35,14 +35,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
+import { DataTable } from "@/components/ui/data-table"
 import { Textarea } from "@/components/ui/textarea"
 import { formatDate } from "@/lib/format"
 import { CalendarRange, Download, Eye, Loader2, Package, Pencil, Plus, Search, Trash2 } from "lucide-react"
@@ -318,13 +311,13 @@ export function ImportedDiesPage() {
             production analytics.
           </p>
         </div>
-        <Button onClick={openCreate}>
+        <Button className="w-full sm:w-auto" onClick={openCreate}>
           <Plus className="mr-2 size-4" />
           Add imported die
         </Button>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
         <Card>
           <CardContent className="pt-6">
             <p className="text-xs text-muted-foreground uppercase">Dies on this page</p>
@@ -337,7 +330,7 @@ export function ImportedDiesPage() {
             <p className="text-2xl font-semibold">{totalQuantity}</p>
           </CardContent>
         </Card>
-        <Card>
+        <Card className="col-span-2 sm:col-span-1">
           <CardContent className="pt-6">
             <p className="text-xs text-muted-foreground uppercase">Status mix on this page</p>
             <div className="mt-1 flex flex-wrap gap-1.5">
@@ -483,79 +476,118 @@ export function ImportedDiesPage() {
             </div>
           ) : (
             <>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Reference</TableHead>
-                    <TableHead>Die type</TableHead>
-                    <TableHead className="hidden md:table-cell">Supplier</TableHead>
-                    <TableHead className="hidden md:table-cell">Plant</TableHead>
-                    <TableHead className="hidden lg:table-cell">Rack no</TableHead>
-                    <TableHead className="text-right">Quantity</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead className="hidden sm:table-cell">Received</TableHead>
-                    <TableHead className="hidden xl:table-cell">Remarks</TableHead>
-                    <TableHead className="text-right">Actions</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {rows.map((row) => (
-                    <TableRow key={row.id}>
-                      <TableCell className="font-medium">{row.refNo}</TableCell>
-                      <TableCell>{row.dieType?.name ?? "—"}</TableCell>
-                      <TableCell className="hidden md:table-cell">
-                        {row.supplier?.name ?? "—"}
-                      </TableCell>
-                      <TableCell className="hidden md:table-cell">{row.plant?.name ?? "—"}</TableCell>
-                      <TableCell className="hidden lg:table-cell">{row.rackNumber ?? "—"}</TableCell>
-                      <TableCell className="text-right">{row.quantity ?? "—"}</TableCell>
-                      <TableCell>
-                        <Badge
-                          variant="outline"
-                          className={`capitalize ${statusClass(row.status)}`}
+              <DataTable<ImportedDie>
+                rows={rows}
+                rowKey={(row) => row.id}
+                columns={[
+                  {
+                    key: "reference",
+                    header: "Reference",
+                    title: true,
+                    cell: (row) => row.refNo,
+                  },
+                  {
+                    key: "dieType",
+                    header: "Die type",
+                    cell: (row) => row.dieType?.name ?? "—",
+                  },
+                  {
+                    key: "supplier",
+                    header: "Supplier",
+                    headClassName: "hidden md:table-cell",
+                    className: "hidden md:table-cell",
+                    cell: (row) => row.supplier?.name ?? "—",
+                  },
+                  {
+                    key: "plant",
+                    header: "Plant",
+                    headClassName: "hidden md:table-cell",
+                    className: "hidden md:table-cell",
+                    cell: (row) => row.plant?.name ?? "—",
+                  },
+                  {
+                    key: "rack",
+                    header: "Rack no",
+                    headClassName: "hidden lg:table-cell",
+                    className: "hidden lg:table-cell",
+                    cell: (row) => row.rackNumber ?? "—",
+                  },
+                  {
+                    key: "quantity",
+                    header: "Quantity",
+                    headClassName: "text-right",
+                    className: "text-right",
+                    cell: (row) => row.quantity ?? "—",
+                  },
+                  {
+                    key: "status",
+                    header: "Status",
+                    trailing: true,
+                    cell: (row) => (
+                      <Badge
+                        variant="outline"
+                        className={`capitalize ${statusClass(row.status)}`}
+                      >
+                        {statusLabel(row.status)}
+                      </Badge>
+                    ),
+                  },
+                  {
+                    key: "received",
+                    header: "Received",
+                    headClassName: "hidden sm:table-cell",
+                    className: "hidden text-sm text-muted-foreground sm:table-cell",
+                    cell: (row) => formatDate(row.receiveDate),
+                  },
+                  {
+                    key: "remarks",
+                    header: "Remarks",
+                    headClassName: "hidden xl:table-cell",
+                    className:
+                      "hidden max-w-56 truncate text-sm text-muted-foreground xl:table-cell",
+                    cell: (row) => row.remarks ?? "—",
+                  },
+                  {
+                    key: "actions",
+                    header: "Actions",
+                    actions: true,
+                    headClassName: "text-right",
+                    className: "text-right",
+                    cell: (row) => (
+                      <div className="flex justify-end gap-1">
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => setSelected(row)}
+                          aria-label="View"
                         >
-                          {statusLabel(row.status)}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="hidden text-sm text-muted-foreground sm:table-cell">
-                        {formatDate(row.receiveDate)}
-                      </TableCell>
-                      <TableCell className="hidden max-w-56 truncate text-sm text-muted-foreground xl:table-cell">
-                        {row.remarks ?? "—"}
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <div className="flex justify-end gap-1">
-                          <Button
-                            size="icon"
-                            variant="ghost"
-                            onClick={() => setSelected(row)}
-                            aria-label="View"
-                          >
-                            <Eye className="size-4" />
-                          </Button>
-                          <Button
-                            size="icon"
-                            variant="ghost"
-                            onClick={() => openEdit(row)}
-                            aria-label="Edit"
-                          >
-                            <Pencil className="size-4" />
-                          </Button>
-                          <Button
-                            size="icon"
-                            variant="ghost"
-                            className="text-muted-foreground hover:text-destructive"
-                            onClick={() => setDeleting(row)}
-                            aria-label="Delete"
-                          >
-                            <Trash2 className="size-4" />
-                          </Button>
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+                          <Eye className="size-4" />
+                          <span className="md:hidden">View</span>
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => openEdit(row)}
+                          aria-label="Edit"
+                        >
+                          <Pencil className="size-4" />
+                          <span className="md:hidden">Edit</span>
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="text-muted-foreground hover:text-destructive"
+                          onClick={() => setDeleting(row)}
+                          aria-label="Delete"
+                        >
+                          <Trash2 className="size-4" />
+                          <span className="md:hidden">Delete</span>
+                        </Button>
+                      </div>
+                    ),
+                  },
+                ]}
+              />
 
               <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm text-muted-foreground">
                 <span>

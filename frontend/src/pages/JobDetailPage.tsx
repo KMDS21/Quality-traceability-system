@@ -355,17 +355,25 @@ export function JobDetailPage() {
             {job.plant ? ` · ${job.plant.name}` : ""} · created by {job.creator?.name}
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <Button variant="outline" asChild>
+        <div className="grid w-full gap-2 sm:flex sm:w-auto sm:flex-wrap">
+          <Button variant="outline" className="w-full sm:w-auto" asChild>
             <Link to="/jobs">All jobs</Link>
           </Button>
           {job.status === "in_progress" && !job.templateId && (
-            <Button variant="outline" onClick={openEditStages}>
+            <Button
+              variant="outline"
+              className="w-full sm:w-auto"
+              onClick={openEditStages}
+            >
               <Pencil className="mr-2 size-4" />
               Edit stages
             </Button>
           )}
-          <Button onClick={handleExport} disabled={exporting}>
+          <Button
+            className="w-full sm:w-auto"
+            onClick={handleExport}
+            disabled={exporting}
+          >
             {exporting ? (
               <Loader2 className="mr-2 size-4 animate-spin" />
             ) : (
@@ -559,18 +567,18 @@ export function JobDetailPage() {
                 }`}
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="flex items-start gap-3">
+                  <div className="flex min-w-0 items-start gap-3">
                     {log?.result === "fail" ? (
-                      <XCircle className="mt-0.5 size-5 text-red-600" />
+                      <XCircle className="mt-0.5 size-5 shrink-0 text-red-600" />
                     ) : log?.result === "pass" ? (
-                      <CheckCircle2 className="mt-0.5 size-5 text-emerald-600" />
+                      <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-emerald-600" />
                     ) : isCurrent ? (
-                      <Clock className="mt-0.5 size-5 text-amber-600 motion-safe:animate-pulse" />
+                      <Clock className="mt-0.5 size-5 shrink-0 text-amber-600 motion-safe:animate-pulse" />
                     ) : (
-                      <Circle className="mt-0.5 size-5 text-muted-foreground" />
+                      <Circle className="mt-0.5 size-5 shrink-0 text-muted-foreground" />
                     )}
-                    <div>
-                      <div className="flex items-center gap-2">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
                         <p className="font-medium">
                           {stage.orderNo}. {stage.name}
                         </p>
@@ -662,7 +670,7 @@ export function JobDetailPage() {
                   </div>
 
                   {isCurrent && (
-                    <div className="flex gap-2">
+                    <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto">
                       <Button
                         size="lg"
                         className="min-w-28 bg-emerald-600 hover:bg-emerald-700"

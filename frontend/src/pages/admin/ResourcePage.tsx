@@ -34,14 +34,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
+import { DataTable } from "@/components/ui/data-table"
 import { Textarea } from "@/components/ui/textarea"
 import { formatDate } from "@/lib/format"
 import { ArrowDown, ArrowUp, Pencil, Plus, Trash2 } from "lucide-react"
@@ -317,6 +310,10 @@ export function ResourcePage({ config }: { config: ResourceConfig }) {
 
   const fieldOptions = (field: ResourceField) => field.options ?? options[field.name] ?? []
 
+  const titleKey =
+    config.columns.find((column) => column.key === "materialType")?.key ??
+    config.columns[0]?.key
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -324,7 +321,7 @@ export function ResourcePage({ config }: { config: ResourceConfig }) {
           <h1 className="text-2xl font-semibold tracking-tight">{config.title}</h1>
           <p className="text-sm text-muted-foreground">{config.description}</p>
         </div>
-        <Button onClick={openCreate}>
+        <Button className="w-full sm:w-auto" onClick={openCreate}>
           <Plus className="mr-2 size-4" />
           Add
         </Button>
@@ -357,70 +354,73 @@ export function ResourcePage({ config }: { config: ResourceConfig }) {
           ) : rows.length === 0 ? (
             <p className="py-10 text-center text-sm text-muted-foreground">Nothing here yet.</p>
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  {config.columns.map((column) => (
-                    <TableHead key={column.key}>{column.label}</TableHead>
-                  ))}
-                  <TableHead className="w-24 text-right">Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {rows.map((row, index) => (
-                  <TableRow key={String(row.id)}>
-                    {config.columns.map((column) => (
-                      <TableCell key={column.key}>{renderCell(row, column)}</TableCell>
-                    ))}
-                    <TableCell className="text-right">
-                      <div className="flex justify-end gap-1">
-                        {config.reorderable && (
-                          <>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              disabled={index === 0}
-                              onClick={() => move(index, -1)}
-                              aria-label="Move up"
-                            >
-                              <ArrowUp className="size-4" />
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              disabled={index === rows.length - 1}
-                              onClick={() => move(index, 1)}
-                              aria-label="Move down"
-                            >
-                              <ArrowDown className="size-4" />
-                            </Button>
-                          </>
-                        )}
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          onClick={() => openEdit(row)}
-                          aria-label="Edit"
-                        >
-                          <Pencil className="size-4" />
-                        </Button>
-                        {config.deletable && (
+            <DataTable
+              rows={rows}
+              rowKey={(row) => String(row.id)}
+              columns={[
+                ...config.columns.map((column) => ({
+                  key: column.key,
+                  header: column.label,
+                  title: column.key === titleKey,
+                  trailing: column.format === "boolean",
+                  cell: (row: Row) => renderCell(row, column),
+                })),
+                {
+                  key: "actions",
+                  header: "Actions",
+                  actions: true,
+                  headClassName: "w-24 text-right",
+                  className: "text-right",
+                  cell: (row: Row) => (
+                    <div className="flex justify-end gap-1">
+                      {config.reorderable && (
+                        <>
                           <Button
                             variant="ghost"
                             size="icon"
-                            className="text-muted-foreground hover:text-destructive"
-                            onClick={() => setDeleting(row)}
-                            aria-label="Delete"
+                            disabled={rows.indexOf(row) === 0}
+                            onClick={() => move(rows.indexOf(row), -1)}
+                            aria-label="Move up"
                           >
-                            <Trash2 className="size-4" />
+                            <ArrowUp className="size-4" />
                           </Button>
-                        )}
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            disabled={rows.indexOf(row) === rows.length - 1}
+                            onClick={() => move(rows.indexOf(row), 1)}
+                            aria-label="Move down"
+                          >
+                            <ArrowDown className="size-4" />
+                          </Button>
+                        </>
+                      )}
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => openEdit(row)}
+                        aria-label="Edit"
+                      >
+                        <Pencil className="size-4" />
+                        <span className="md:hidden">Edit</span>
+                      </Button>
+                      {config.deletable && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="text-muted-foreground hover:text-destructive"
+                          onClick={() => setDeleting(row)}
+                          aria-label="Delete"
+                        >
+                          <Trash2 className="size-4" />
+                          <span className="md:hidden">Delete</span>
+                        </Button>
+                      )}
+                    </div>
+                  ),
+                },
+              ]}
+            />
           )}
         </CardContent>
       </Card>

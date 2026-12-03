@@ -17,14 +17,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
+import { DataTable } from "@/components/ui/data-table"
 import { StatusBadge } from "@/components/StatusBadge"
 import { PulseDot } from "@/components/PulseDot"
 import { formatDate, titleCase } from "@/lib/format"
@@ -72,7 +65,7 @@ export function JobsPage() {
             Every die job, grouped under its reference and section.
           </p>
         </div>
-        <Button size="lg" className="gap-2 shadow-sm" asChild>
+        <Button size="lg" className="w-full gap-2 shadow-sm sm:w-auto" asChild>
           <Link to="/sections?new=1">
             <Plus className="size-4" />
             New section
@@ -82,8 +75,8 @@ export function JobsPage() {
 
       <Card>
         <CardHeader className="gap-3">
-          <div className="flex flex-wrap items-end gap-3">
-            <div className="min-w-48 flex-1 space-y-1">
+          <div className="grid gap-3 sm:flex sm:flex-wrap sm:items-end">
+            <div className="space-y-1 sm:min-w-48 sm:flex-1">
               <Label htmlFor="search" className="text-xs text-muted-foreground">
                 Search job, reference, section or rack
               </Label>
@@ -97,7 +90,7 @@ export function JobsPage() {
                 placeholder="REF-2026-014, S-01 or R-12"
               />
             </div>
-            <div className="w-44 space-y-1">
+            <div className="space-y-1 sm:w-44">
               <Label className="text-xs text-muted-foreground">Status</Label>
               <Select
                 value={status}
@@ -106,7 +99,7 @@ export function JobsPage() {
                   setStatus(value)
                 }}
               >
-                <SelectTrigger>
+                <SelectTrigger className="w-full">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -117,7 +110,7 @@ export function JobsPage() {
                 </SelectContent>
               </Select>
             </div>
-            <div className="w-28 space-y-1">
+            <div className="space-y-1 sm:w-28">
               <Label className="text-xs text-muted-foreground">Per page</Label>
               <Select
                 value={String(limit)}
@@ -126,7 +119,7 @@ export function JobsPage() {
                   setLimit(Number(value))
                 }}
               >
-                <SelectTrigger>
+                <SelectTrigger className="w-full">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -136,7 +129,7 @@ export function JobsPage() {
                 </SelectContent>
               </Select>
             </div>
-            <Button variant="outline" onClick={() => load()}>
+            <Button variant="outline" className="w-full sm:w-auto" onClick={() => load()}>
               Refresh
             </Button>
           </div>
@@ -159,37 +152,49 @@ export function JobsPage() {
               No jobs match these filters.
             </p>
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Job</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Raw material / supplier</TableHead>
-                  <TableHead className="hidden md:table-cell">Die type</TableHead>
-                  <TableHead className="hidden xl:table-cell">Rack</TableHead>
-                  <TableHead className="hidden lg:table-cell">Current stage</TableHead>
-                  <TableHead className="hidden sm:table-cell">Created</TableHead>
-                  <TableHead className="text-right">Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {jobs.map((job) => (
-                  <TableRow key={job.id} className="cursor-pointer">
-                    <TableCell className="font-medium">
-                      <Link to={`/jobs/${job.id}`} className="hover:underline">
-                        {job.jobNo}
-                      </Link>
-                    </TableCell>
-                    <TableCell>
-                      <StatusBadge status={job.status} />
-                    </TableCell>
-                    <TableCell>
+            <DataTable<Job>
+              rows={jobs}
+              rowKey={(job) => job.id}
+              columns={[
+                {
+                  key: "job",
+                  header: "Job",
+                  title: true,
+                  cell: (job) => (
+                    <Link
+                      to={`/jobs/${job.id}`}
+                      className="font-medium hover:underline"
+                    >
+                      {job.jobNo}
+                    </Link>
+                  ),
+                },
+                {
+                  key: "status",
+                  header: "Status",
+                  trailing: true,
+                  cell: (job) => <StatusBadge status={job.status} />,
+                },
+                {
+                  key: "material",
+                  header: "Raw material / supplier",
+                  mobileLabel: "Raw material",
+                  cell: (job) => (
+                    <>
                       <p className="text-sm">{job.batch?.materialType}</p>
                       <p className="text-xs text-muted-foreground">
                         {job.batch?.supplier?.name}
                       </p>
-                    </TableCell>
-                    <TableCell className="hidden md:table-cell">
+                    </>
+                  ),
+                },
+                {
+                  key: "dieType",
+                  header: "Die type",
+                  headClassName: "hidden lg:table-cell",
+                  className: "hidden lg:table-cell",
+                  cell: (job) => (
+                    <>
                       <p className="text-sm">{job.dieType?.name}</p>
                       <p className="text-xs text-muted-foreground">
                         {[
@@ -201,47 +206,68 @@ export function JobsPage() {
                           .filter(Boolean)
                           .join(" · ") || "—"}
                       </p>
-                    </TableCell>
-                    <TableCell className="hidden xl:table-cell">
-                      {job.section?.rackNo ? (
-                        <Badge variant="outline">{job.section.rackNo}</Badge>
-                      ) : (
-                        <span className="text-sm text-muted-foreground">—</span>
-                      )}
-                    </TableCell>
-                    <TableCell className="hidden lg:table-cell">
-                      {job.status === "in_progress" && job.currentStage ? (
-                        <span className="flex items-center gap-2">
-                          <PulseDot className="text-primary" size="size-2" />
-                          <span className="font-medium">{job.currentStage.name}</span>
-                        </span>
-                      ) : (
-                        <span className="text-muted-foreground">
-                          {job.currentStage?.name ?? "—"}
-                        </span>
-                      )}
-                    </TableCell>
-                    <TableCell className="hidden text-sm text-muted-foreground sm:table-cell">
-                      {formatDate(job.createdAt)}
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex justify-end gap-2">
-                        <Button size="sm" variant="outline" asChild>
-                          <Link to={`/jobs/${job.id}`}>
-                            <Eye className="size-4 sm:mr-1.5" />
-                            <span className="hidden sm:inline">View details</span>
-                          </Link>
-                        </Button>
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                    </>
+                  ),
+                },
+                {
+                  key: "rack",
+                  header: "Rack",
+                  headClassName: "hidden xl:table-cell",
+                  className: "hidden xl:table-cell",
+                  cell: (job) =>
+                    job.section?.rackNo ? (
+                      <Badge variant="outline">{job.section.rackNo}</Badge>
+                    ) : (
+                      <span className="text-sm text-muted-foreground">—</span>
+                    ),
+                },
+                {
+                  key: "stage",
+                  header: "Current stage",
+                  headClassName: "hidden lg:table-cell",
+                  className: "hidden lg:table-cell",
+                  cell: (job) =>
+                    job.status === "in_progress" && job.currentStage ? (
+                      <span className="flex items-center gap-2">
+                        <PulseDot className="text-primary" size="size-2" />
+                        <span className="font-medium">{job.currentStage.name}</span>
+                      </span>
+                    ) : (
+                      <span className="text-muted-foreground">
+                        {job.currentStage?.name ?? "—"}
+                      </span>
+                    ),
+                },
+                {
+                  key: "created",
+                  header: "Created",
+                  headClassName: "hidden sm:table-cell",
+                  className: "hidden text-sm text-muted-foreground sm:table-cell",
+                  cell: (job) => formatDate(job.createdAt),
+                },
+                {
+                  key: "actions",
+                  header: "Actions",
+                  actions: true,
+                  headClassName: "text-right",
+                  className: "text-right",
+                  cell: (job) => (
+                    <div className="flex justify-end gap-2">
+                      <Button size="sm" variant="outline" asChild>
+                        <Link to={`/jobs/${job.id}`}>
+                          <Eye className="size-4 md:mr-0" />
+                          <span className="md:hidden">View details</span>
+                        </Link>
+                      </Button>
+                    </div>
+                  ),
+                },
+              ]}
+            />
           )}
 
           {meta && meta.totalPages > 1 && (
-            <div className="mt-4 flex items-center justify-between text-sm text-muted-foreground">
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
               <span>
                 Page {meta.page} of {meta.totalPages} · {meta.total} jobs
               </span>
