@@ -15,6 +15,8 @@ import type {
   ProcessStage,
   ProcessTemplate,
   ReasonFailure,
+  Reference,
+  Section,
   StageFailure,
   Supplier,
   SupplierFailure,
@@ -41,6 +43,27 @@ export const authApi = {
   me: () => unwrap<{ user: User }>(api.get("/auth/me")).then((data) => data.user),
   changePassword: (currentPassword: string, newPassword: string) =>
     unwrap<{ changed: boolean }>(api.patch("/auth/password", { currentPassword, newPassword })),
+}
+
+export const referencesApi = {
+  list: () => unwrap<Reference[]>(api.get("/references")),
+  create: (payload: Record<string, unknown>) =>
+    unwrap<Reference>(api.post("/references", payload)),
+  update: (id: number, payload: Record<string, unknown>) =>
+    unwrap<Reference>(api.patch(`/references/${id}`, payload)),
+  remove: (id: number) => unwrap<{ id: number }>(api.delete(`/references/${id}`)),
+}
+
+export const sectionsApi = {
+  list: (params: Record<string, unknown>) => list<Section>("/sections", params),
+  get: (id: number | string) => unwrap<Section>(api.get(`/sections/${id}`)),
+  create: (payload: Record<string, unknown>) => unwrap<Section>(api.post("/sections", payload)),
+  addDies: (id: number | string, payload: Record<string, unknown>) =>
+    unwrap<Section>(api.post(`/sections/${id}/dies`, payload)),
+  update: (id: number | string, payload: Record<string, unknown>) =>
+    unwrap<Section>(api.patch(`/sections/${id}`, payload)),
+  remove: (id: number | string) =>
+    unwrap<{ id: number; deletedJobs: number }>(api.delete(`/sections/${id}`)),
 }
 
 export const jobsApi = {

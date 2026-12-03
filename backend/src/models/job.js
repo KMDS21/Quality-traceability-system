@@ -7,6 +7,8 @@ module.exports = (sequelize) => {
     {
       id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
       jobNo: { type: DataTypes.STRING(80), allowNull: false, unique: true },
+      sectionId: { type: DataTypes.INTEGER, allowNull: true },
+      dieNo: { type: DataTypes.INTEGER, allowNull: true },
       dieTypeId: { type: DataTypes.INTEGER, allowNull: false },
       plateTypeId: { type: DataTypes.INTEGER, allowNull: true },
       complexity: {

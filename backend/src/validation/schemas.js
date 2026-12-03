@@ -96,6 +96,44 @@ const workstationCreate = z.object({
   isActive: z.boolean().optional(),
 })
 
+const referenceCreate = z.object({
+  referenceNo: z.string().trim().min(1).max(80),
+  notes: z.string().trim().max(2000).optional().nullable(),
+})
+
+const referenceUpdate = z.object({
+  referenceNo: z.string().trim().min(1).max(80).optional(),
+  notes: z.string().trim().max(2000).optional().nullable(),
+})
+
+const sectionCreate = z
+  .object({
+    referenceId: id.optional(),
+    referenceNo: z.string().trim().min(1).max(80).optional(),
+    sectionNo: z.string().trim().min(1).max(40),
+    dieTypeId: id,
+    plateTypeId: id,
+    complexity: complexity.optional(),
+    plantId: id,
+    materialBatchId: id,
+    rackNo: z.string().trim().max(120).optional().nullable(),
+    dieCount: z.coerce.number().int().min(1).max(50).default(1),
+    notes: z.string().trim().max(2000).optional().nullable(),
+  })
+  .refine((value) => value.referenceId || value.referenceNo, {
+    message: "Choose an existing reference or enter a new reference number",
+    path: ["referenceNo"],
+  })
+
+const sectionAddDies = z.object({
+  count: z.coerce.number().int().min(1).max(50).default(1),
+})
+
+const sectionUpdate = z.object({
+  rackNo: z.string().trim().max(120).optional().nullable(),
+  notes: z.string().trim().max(2000).optional().nullable(),
+})
+
 const jobCreate = z.object({
   jobNo: z.string().trim().min(1).max(80),
   dieTypeId: id,
@@ -151,6 +189,11 @@ module.exports = {
   stageReorder,
   failReasonCreate,
   workstationCreate,
+  referenceCreate,
+  referenceUpdate,
+  sectionCreate,
+  sectionAddDies,
+  sectionUpdate,
   jobCreate,
   jobAction,
   jobUpdate,

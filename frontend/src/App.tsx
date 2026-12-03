@@ -4,6 +4,8 @@ import { AppShell } from "@/components/layout/AppShell"
 import { ProtectedRoute, RequireRole } from "@/routes/ProtectedRoute"
 import { LoginPage } from "@/pages/LoginPage"
 import { DashboardPage } from "@/pages/DashboardPage"
+import { SectionsPage } from "@/pages/SectionsPage"
+import { SectionDetailPage } from "@/pages/SectionDetailPage"
 import { JobsPage } from "@/pages/JobsPage"
 import { JobDetailPage } from "@/pages/JobDetailPage"
 import { TracePage } from "@/pages/TracePage"
@@ -36,6 +38,8 @@ export function App() {
           }
         >
           <Route index element={<DashboardPage />} />
+          <Route path="sections" element={<SectionsPage />} />
+          <Route path="sections/:id" element={<SectionDetailPage />} />
           <Route path="jobs" element={<JobsPage />} />
           <Route path="jobs/:id" element={<JobDetailPage />} />
           <Route path="trace" element={<TracePage />} />

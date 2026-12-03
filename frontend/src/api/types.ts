@@ -111,9 +111,68 @@ export interface StageLog {
   failReason?: { id: number; name: string } | null
 }
 
+export interface Reference {
+  id: number
+  referenceNo: string
+  notes?: string | null
+  sectionCount?: number
+  createdAt?: string
+  creator?: { id: number; name: string } | null
+}
+
+export interface SectionDie {
+  id: number
+  jobNo: string
+  dieNo: number
+  status: JobStatus
+  currentStage?: ProcessStage | null
+  currentStageStartedAt?: string | null
+  finishedAt?: string | null
+  createdAt: string
+}
+
+export interface SectionProgress {
+  total: number
+  completed: number
+  failed: number
+  inProgress: number
+}
+
+export interface Section {
+  id: number
+  referenceId: number
+  sectionNo: string
+  dieTypeId: number
+  plateTypeId?: number | null
+  complexity: Complexity
+  plantId: number
+  materialBatchId: number
+  templateId?: number | null
+  rackNo?: string | null
+  notes?: string | null
+  reference?: Pick<Reference, "id" | "referenceNo"> | null
+  dieType?: Pick<DieType, "id" | "name"> | null
+  plateType?: Pick<PlateType, "id" | "name" | "hasComplexity"> | null
+  plant?: Pick<Plant, "id" | "name" | "location"> | null
+  batch?: MaterialBatch | null
+  template?: Pick<ProcessTemplate, "id" | "complexity"> | null
+  dies: SectionDie[]
+  progress: SectionProgress
+  createdAt: string
+}
+
 export interface Job {
   id: number
   jobNo: string
+  sectionId?: number | null
+  dieNo?: number | null
+  section?: {
+    id: number
+    referenceId: number
+    sectionNo: string
+    rackNo?: string | null
+    reference?: { id: number; referenceNo: string } | null
+  } | null
   status: JobStatus
   notes?: string | null
   currentStage?: ProcessStage | null

@@ -33,6 +33,7 @@ interface NavItem {
 
 const mainNav: NavItem[] = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard, end: true },
+  { to: "/sections", label: "Sections", icon: Layers },
   { to: "/jobs", label: "Jobs", icon: Factory },
   { to: "/trace", label: "Traceability", icon: Search },
   { to: "/reports", label: "Reports", icon: BarChart3 },

@@ -248,6 +248,14 @@ export function buildJobReport(
   sectionTitle("Die & plant")
 
   const assetFields: Array<[string, string]> = [
+    ["Reference", job.section?.reference?.referenceNo ?? "—"],
+    [
+      "Section",
+      job.section
+        ? `${job.section.sectionNo}${job.dieNo ? ` · D${job.dieNo}` : ""}`
+        : "—",
+    ],
+    ["Rack", job.section?.rackNo ?? "—"],
     ["Die type", job.dieType?.name ?? "—"],
     ["Plate type", job.plateType?.name ?? "—"],
     [

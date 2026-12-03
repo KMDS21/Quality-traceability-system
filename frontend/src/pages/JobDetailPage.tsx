@@ -306,6 +306,18 @@ export function JobDetailPage() {
             <StatusBadge status={job.status} />
           </div>
           <p className="text-sm text-muted-foreground">
+            {job.section?.reference?.referenceNo ? (
+              <>
+                <Link
+                  to={`/sections/${job.section.id}`}
+                  className="font-medium text-foreground hover:underline"
+                >
+                  {job.section.reference.referenceNo} / {job.section.sectionNo}
+                </Link>
+                {job.dieNo ? ` · D${job.dieNo}` : ""}
+                {job.section.rackNo ? ` · Rack ${job.section.rackNo}` : ""} ·{" "}
+              </>
+            ) : null}
             {job.dieType?.name}
             {job.plateType ? ` · ${job.plateType.name}` : ""}
             {job.complexity && job.complexity !== "none" ? ` · ${titleCase(job.complexity)}` : ""}
@@ -338,6 +350,40 @@ export function JobDetailPage() {
           </Button>
         </div>
       </div>
+
+      {job.section && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Reference & rack</CardTitle>
+            <CardDescription>
+              The main work and the shared storage place for this die.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div>
+              <p className="text-xs text-muted-foreground uppercase">Reference</p>
+              <Link
+                to={`/sections/${job.section.id}`}
+                className="font-medium hover:underline"
+              >
+                {job.section.reference?.referenceNo ?? "—"}
+              </Link>
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground uppercase">Section</p>
+              <p className="font-medium">{job.section.sectionNo}</p>
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground uppercase">Die</p>
+              <p className="font-medium">{job.dieNo ? `D${job.dieNo}` : "—"}</p>
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground uppercase">Rack</p>
+              <p className="font-medium">{job.section.rackNo ?? "—"}</p>
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       <Card>
         <CardHeader>
