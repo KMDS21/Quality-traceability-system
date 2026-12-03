@@ -9,6 +9,7 @@ const router = express.Router()
 router.use(authenticate)
 
 router.get("/", controller.list)
+router.get("/:id/report", controller.report)
 router.get("/:id", controller.get)
 router.post("/", authorize("admin", "manager"), validate(sectionCreate), controller.create)
 router.post(

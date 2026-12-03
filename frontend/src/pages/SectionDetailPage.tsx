@@ -45,7 +45,7 @@ import {
 } from "@/components/ui/table"
 import { StatusBadge } from "@/components/StatusBadge"
 import { formatDate, formatDateTime, titleCase } from "@/lib/format"
-import { ArrowLeft, Eye, Plus, Save, Trash2 } from "lucide-react"
+import { ArrowLeft, Download, Eye, Loader2, Plus, Save, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 
 export function SectionDetailPage() {
@@ -61,6 +61,7 @@ export function SectionDetailPage() {
   const [adding, setAdding] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [deleting, setDeleting] = useState(false)
+  const [exporting, setExporting] = useState(false)
 
   const load = useCallback(() => {
     if (!id) return
@@ -117,6 +118,21 @@ export function SectionDetailPage() {
       toast.error(apiError(caught))
     } finally {
       setAdding(false)
+    }
+  }
+
+  const exportPdf = async () => {
+    if (!section) return
+    setExporting(true)
+    try {
+      const payload = await sectionsApi.report(section.id)
+      const { downloadSectionReport } = await import("@/lib/pdf/sectionReport")
+      downloadSectionReport(payload.section, payload.jobs)
+      toast.success("Section PDF downloaded")
+    } catch (caught) {
+      toast.error(apiError(caught))
+    } finally {
+      setExporting(false)
     }
   }
 
@@ -182,6 +198,14 @@ export function SectionDetailPage() {
               <ArrowLeft className="mr-2 size-4" />
               All sections
             </Link>
+          </Button>
+          <Button variant="outline" onClick={exportPdf} disabled={exporting}>
+            {exporting ? (
+              <Loader2 className="mr-2 size-4 animate-spin" />
+            ) : (
+              <Download className="mr-2 size-4" />
+            )}
+            {exporting ? "Creating..." : "Download PDF"}
           </Button>
           <Button onClick={() => setAddOpen(true)}>
             <Plus className="mr-2 size-4" />

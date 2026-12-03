@@ -17,6 +17,7 @@ import type {
   ReasonFailure,
   Reference,
   Section,
+  SectionReport,
   StageFailure,
   Supplier,
   SupplierFailure,
@@ -57,6 +58,8 @@ export const referencesApi = {
 export const sectionsApi = {
   list: (params: Record<string, unknown>) => list<Section>("/sections", params),
   get: (id: number | string) => unwrap<Section>(api.get(`/sections/${id}`)),
+  report: (id: number | string) =>
+    unwrap<SectionReport>(api.get(`/sections/${id}/report`)),
   create: (payload: Record<string, unknown>) => unwrap<Section>(api.post("/sections", payload)),
   addDies: (id: number | string, payload: Record<string, unknown>) =>
     unwrap<Section>(api.post(`/sections/${id}/dies`, payload)),

@@ -142,6 +142,18 @@ async function get(id) {
   return section
 }
 
+/**
+ * Everything the section PDF needs: the section with its shared setup, plus
+ * every die job with its full stage sequence and history.
+ */
+async function report(id) {
+  const section = await get(id)
+  const jobs = await Promise.all(
+    section.dies.map((die) => jobService.findById(die.id, { withLogs: true }))
+  )
+  return { section, jobs: jobs.filter(Boolean) }
+}
+
 async function findOrCreateReference(payload, actor, transaction) {
   if (payload.referenceId) {
     const reference = await Reference.findByPk(payload.referenceId, { transaction })
@@ -353,4 +365,4 @@ async function remove(id, actor) {
   })
 }
 
-module.exports = { list, get, findById, create, addDies, update, remove }
+module.exports = { list, get, findById, report, create, addDies, update, remove }

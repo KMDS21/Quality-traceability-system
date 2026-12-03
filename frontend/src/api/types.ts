@@ -161,6 +161,11 @@ export interface Section {
   createdAt: string
 }
 
+export interface SectionReport {
+  section: Section
+  jobs: Job[]
+}
+
 export interface Job {
   id: number
   jobNo: string

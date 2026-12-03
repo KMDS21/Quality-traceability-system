@@ -20,6 +20,11 @@ const get = asyncHandler(async (req, res) => {
   res.json({ data: section })
 })
 
+const report = asyncHandler(async (req, res) => {
+  const payload = await sectionService.report(req.params.id)
+  res.json({ data: payload })
+})
+
 const create = asyncHandler(async (req, res) => {
   const section = await sectionService.create(req.body, req.user)
   res.status(201).json({ data: section })
@@ -40,4 +45,4 @@ const remove = asyncHandler(async (req, res) => {
   res.json({ data: result })
 })
 
-module.exports = { list, get, create, addDies, update, remove }
+module.exports = { list, get, report, create, addDies, update, remove }
