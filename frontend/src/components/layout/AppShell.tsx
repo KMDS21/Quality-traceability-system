@@ -21,6 +21,7 @@ import { useAuth } from "@/context/AuthContext"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { ThemeToggle } from "@/components/ThemeToggle"
+import { BrandMark } from "@/components/BrandMark"
 import { cn } from "@/lib/utils"
 
 interface NavItem {
@@ -132,9 +133,7 @@ export function AppShell() {
     <div className="min-h-svh bg-muted/30">
       <header className="sticky top-0 z-30 border-b bg-background/90 backdrop-blur print:hidden">
         <div className="flex h-14 w-full items-center gap-3 px-4 lg:px-6">
-          <span className="grid size-8 shrink-0 place-items-center rounded-md bg-primary text-sm font-bold text-primary-foreground">
-            DT
-          </span>
+          <BrandMark className="size-8" />
           <div className="min-w-0 leading-tight">
             <p className="truncate text-sm font-semibold">Die Traceability</p>
             <p className="truncate text-xs text-muted-foreground">
