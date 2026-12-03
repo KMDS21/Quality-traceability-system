@@ -22,14 +22,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
+import { DataTable } from "@/components/ui/data-table"
 import { formatDate, formatRate } from "@/lib/format"
 import type { FailureSection } from "@/lib/pdf/failureReport"
 import { CalendarRange, Download, Loader2 } from "lucide-react"
@@ -58,7 +51,7 @@ function SectionPdfButton({
       ) : (
         <Download className="size-4 sm:mr-1.5" />
       )}
-      <span className="hidden sm:inline">{busy ? "Creating…" : "PDF"}</span>
+      <span>{busy ? "Creating…" : "PDF"}</span>
     </Button>
   )
 }
@@ -78,7 +71,7 @@ function ReportCardHeader({
 }) {
   return (
     <CardHeader className="flex flex-row items-start justify-between gap-3 space-y-0">
-      <div className="space-y-1.5">
+      <div className="min-w-0 space-y-1.5">
         <CardTitle>{title}</CardTitle>
         <CardDescription>{description}</CardDescription>
       </div>
@@ -184,7 +177,7 @@ export function ReportsPage() {
       </div>
 
       <Card className="border-primary/25 bg-primary/[0.04] shadow-sm">
-        <CardContent className="flex flex-wrap items-center gap-4 p-4">
+        <CardContent className="flex flex-col gap-4 p-4 sm:flex-row sm:flex-wrap sm:items-center">
           <div className="flex items-center gap-3">
             <span className="grid size-10 shrink-0 place-items-center rounded-md bg-primary text-primary-foreground">
               <CalendarRange className="size-5" />
@@ -203,7 +196,7 @@ export function ReportsPage() {
             </div>
           </div>
 
-          <div className="flex flex-1 flex-wrap items-end justify-end gap-3">
+          <div className="grid w-full grid-cols-2 gap-3 sm:flex sm:flex-1 sm:flex-wrap sm:items-end sm:justify-end">
             <div className="space-y-1">
               <Label htmlFor="from" className="text-xs font-medium">
                 From
@@ -211,7 +204,7 @@ export function ReportsPage() {
               <Input
                 id="from"
                 type="date"
-                className="h-10 w-40 bg-background"
+                className="h-10 w-full bg-background sm:w-40"
                 value={from}
                 onChange={(event) => setFrom(event.target.value)}
               />
@@ -223,7 +216,7 @@ export function ReportsPage() {
               <Input
                 id="to"
                 type="date"
-                className="h-10 w-40 bg-background"
+                className="h-10 w-full bg-background sm:w-40"
                 value={to}
                 onChange={(event) => setTo(event.target.value)}
               />
@@ -231,7 +224,7 @@ export function ReportsPage() {
             {(from || to) && (
               <Button
                 variant="ghost"
-                className="h-10"
+                className="col-span-2 h-10 sm:col-span-1"
                 onClick={() => {
                   setFrom("")
                   setTo("")
@@ -271,30 +264,51 @@ export function ReportsPage() {
               onExport={() => exportSection("supplier")}
             />
             <CardContent>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Supplier</TableHead>
-                    <TableHead className="text-right">Finished</TableHead>
-                    <TableHead className="text-right">Failed</TableHead>
-                    <TableHead className="text-right">In progress</TableHead>
-                    <TableHead className="text-right">Failure rate</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {suppliers.map((row) => (
-                    <TableRow key={row.id}>
-                      <TableCell className="font-medium">{row.name}</TableCell>
-                      <TableCell className="text-right">{row.finished_jobs}</TableCell>
-                      <TableCell className="text-right">{row.failed_jobs}</TableCell>
-                      <TableCell className="text-right">{row.in_progress_jobs}</TableCell>
-                      <TableCell className={`text-right ${rateClass(row.failure_rate)}`}>
+              <DataTable
+                rows={suppliers}
+                rowKey={(row) => row.id}
+                columns={[
+                  {
+                    key: "supplier",
+                    header: "Supplier",
+                    title: true,
+                    cell: (row) => row.name,
+                  },
+                  {
+                    key: "finished",
+                    header: "Finished",
+                    headClassName: "text-right",
+                    className: "text-right",
+                    cell: (row) => row.finished_jobs,
+                  },
+                  {
+                    key: "failed",
+                    header: "Failed",
+                    headClassName: "text-right",
+                    className: "text-right",
+                    cell: (row) => row.failed_jobs,
+                  },
+                  {
+                    key: "inProgress",
+                    header: "In progress",
+                    headClassName: "text-right",
+                    className: "text-right",
+                    cell: (row) => row.in_progress_jobs,
+                  },
+                  {
+                    key: "rate",
+                    header: "Failure rate",
+                    trailing: true,
+                    headClassName: "text-right",
+                    className: "text-right",
+                    cell: (row) => (
+                      <span className={rateClass(row.failure_rate)}>
                         {formatRate(row.failure_rate)}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+                      </span>
+                    ),
+                  },
+                ]}
+              />
             </CardContent>
           </Card>
 
@@ -307,28 +321,44 @@ export function ReportsPage() {
                 onExport={() => exportSection("stage")}
               />
               <CardContent>
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Stage</TableHead>
-                      <TableHead className="text-right">Actions</TableHead>
-                      <TableHead className="text-right">Failed</TableHead>
-                      <TableHead className="text-right">Rate</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {stages.map((row) => (
-                      <TableRow key={row.id}>
-                        <TableCell className="font-medium">{row.name}</TableCell>
-                        <TableCell className="text-right">{row.total_actions}</TableCell>
-                        <TableCell className="text-right">{row.failed_actions}</TableCell>
-                        <TableCell className={`text-right ${rateClass(row.failure_rate)}`}>
+                <DataTable
+                  rows={stages}
+                  rowKey={(row) => row.id}
+                  columns={[
+                    {
+                      key: "stage",
+                      header: "Stage",
+                      title: true,
+                      cell: (row) => row.name,
+                    },
+                    {
+                      key: "actions",
+                      header: "Actions",
+                      headClassName: "text-right",
+                      className: "text-right",
+                      cell: (row) => row.total_actions,
+                    },
+                    {
+                      key: "failed",
+                      header: "Failed",
+                      headClassName: "text-right",
+                      className: "text-right",
+                      cell: (row) => row.failed_actions,
+                    },
+                    {
+                      key: "rate",
+                      header: "Rate",
+                      trailing: true,
+                      headClassName: "text-right",
+                      className: "text-right",
+                      cell: (row) => (
+                        <span className={rateClass(row.failure_rate)}>
                           {formatRate(row.failure_rate)}
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
+                        </span>
+                      ),
+                    },
+                  ]}
+                />
               </CardContent>
             </Card>
 
@@ -340,26 +370,30 @@ export function ReportsPage() {
                 onExport={() => exportSection("reason")}
               />
               <CardContent>
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Reason</TableHead>
-                      <TableHead className="text-right">Failures</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {reasons.map((row) => (
-                      <TableRow key={row.id}>
-                        <TableCell className="font-medium">{row.name}</TableCell>
-                        <TableCell className="text-right">
-                          <Badge variant={row.failures > 0 ? "default" : "secondary"}>
-                            {row.failures}
-                          </Badge>
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
+                <DataTable
+                  rows={reasons}
+                  rowKey={(row) => row.id}
+                  columns={[
+                    {
+                      key: "reason",
+                      header: "Reason",
+                      title: true,
+                      cell: (row) => row.name,
+                    },
+                    {
+                      key: "failures",
+                      header: "Failures",
+                      trailing: true,
+                      headClassName: "text-right",
+                      className: "text-right",
+                      cell: (row) => (
+                        <Badge variant={row.failures > 0 ? "default" : "secondary"}>
+                          {row.failures}
+                        </Badge>
+                      ),
+                    },
+                  ]}
+                />
               </CardContent>
             </Card>
           </div>
@@ -372,32 +406,54 @@ export function ReportsPage() {
               onExport={() => exportSection("batch")}
             />
             <CardContent>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Raw material</TableHead>
-                    <TableHead>Supplier</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead className="text-right">Finished</TableHead>
-                    <TableHead className="text-right">Failed</TableHead>
-                    <TableHead className="text-right">Rate</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {batches.map((row) => (
-                    <TableRow key={row.id}>
-                      <TableCell className="font-medium">{row.material_type}</TableCell>
-                      <TableCell>{row.supplier_name}</TableCell>
-                      <TableCell className="capitalize">{row.status}</TableCell>
-                      <TableCell className="text-right">{row.finished_jobs}</TableCell>
-                      <TableCell className="text-right">{row.failed_jobs}</TableCell>
-                      <TableCell className={`text-right ${rateClass(row.failure_rate)}`}>
+              <DataTable
+                rows={batches}
+                rowKey={(row) => row.id}
+                columns={[
+                  {
+                    key: "material",
+                    header: "Raw material",
+                    title: true,
+                    cell: (row) => row.material_type,
+                  },
+                  {
+                    key: "supplier",
+                    header: "Supplier",
+                    cell: (row) => row.supplier_name,
+                  },
+                  {
+                    key: "status",
+                    header: "Status",
+                    cell: (row) => <span className="capitalize">{row.status}</span>,
+                  },
+                  {
+                    key: "finished",
+                    header: "Finished",
+                    headClassName: "text-right",
+                    className: "text-right",
+                    cell: (row) => row.finished_jobs,
+                  },
+                  {
+                    key: "failed",
+                    header: "Failed",
+                    headClassName: "text-right",
+                    className: "text-right",
+                    cell: (row) => row.failed_jobs,
+                  },
+                  {
+                    key: "rate",
+                    header: "Rate",
+                    trailing: true,
+                    headClassName: "text-right",
+                    className: "text-right",
+                    cell: (row) => (
+                      <span className={rateClass(row.failure_rate)}>
                         {formatRate(row.failure_rate)}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+                      </span>
+                    ),
+                  },
+                ]}
+              />
             </CardContent>
           </Card>
 
@@ -415,28 +471,42 @@ export function ReportsPage() {
                   No failed jobs in this range.
                 </p>
               ) : (
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Job</TableHead>
-                      <TableHead>Raw material</TableHead>
-                      <TableHead className="hidden sm:table-cell">Supplier</TableHead>
-                      <TableHead className="hidden md:table-cell">Created</TableHead>
-                      <TableHead className="text-right">Report</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {failedJobs.map((job) => (
-                      <TableRow key={job.id}>
-                        <TableCell className="font-medium">{job.jobNo}</TableCell>
-                        <TableCell>{job.batch?.materialType ?? "—"}</TableCell>
-                        <TableCell className="hidden sm:table-cell">
-                          {job.batch?.supplier?.name ?? "—"}
-                        </TableCell>
-                        <TableCell className="hidden text-sm text-muted-foreground md:table-cell">
-                          {formatDate(job.createdAt)}
-                        </TableCell>
-                        <TableCell className="text-right">
+                <DataTable
+                  rows={failedJobs}
+                  rowKey={(job) => job.id}
+                  columns={[
+                    {
+                      key: "job",
+                      header: "Job",
+                      title: true,
+                      cell: (job) => job.jobNo,
+                    },
+                    {
+                      key: "material",
+                      header: "Raw material",
+                      cell: (job) => job.batch?.materialType ?? "—",
+                    },
+                    {
+                      key: "supplier",
+                      header: "Supplier",
+                      cell: (job) => job.batch?.supplier?.name ?? "—",
+                    },
+                    {
+                      key: "created",
+                      header: "Created",
+                      headClassName: "hidden sm:table-cell",
+                      className:
+                        "hidden text-sm text-muted-foreground sm:table-cell",
+                      cell: (job) => formatDate(job.createdAt),
+                    },
+                    {
+                      key: "report",
+                      header: "Report",
+                      actions: true,
+                      headClassName: "text-right",
+                      className: "text-right",
+                      cell: (job) => (
+                        <div className="flex justify-end">
                           <Button
                             variant="outline"
                             size="sm"
@@ -448,15 +518,15 @@ export function ReportsPage() {
                             ) : (
                               <Download className="size-4 sm:mr-1.5" />
                             )}
-                            <span className="hidden sm:inline">
+                            <span>
                               {exportingId === job.id ? "Creating…" : "PDF"}
                             </span>
                           </Button>
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
+                        </div>
+                      ),
+                    },
+                  ]}
+                />
               )}
             </CardContent>
           </Card>
