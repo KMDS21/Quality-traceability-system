@@ -28,7 +28,7 @@ import {
 import { StatusBadge } from "@/components/StatusBadge"
 import { PulseDot } from "@/components/PulseDot"
 import { formatDate, titleCase } from "@/lib/format"
-import { Eye, Plus, Search } from "lucide-react"
+import { Eye, Plus } from "lucide-react"
 
 export function JobsPage() {
   const [searchParams] = useSearchParams()
@@ -237,12 +237,6 @@ export function JobsPage() {
                           <Link to={`/jobs/${job.id}`}>
                             <Eye className="size-4 sm:mr-1.5" />
                             <span className="hidden sm:inline">View details</span>
-                          </Link>
-                        </Button>
-                        <Button size="sm" variant="outline" asChild>
-                          <Link to={`/trace?job=${encodeURIComponent(job.jobNo)}`}>
-                            <Search className="size-4 sm:mr-1.5" />
-                            <span className="hidden sm:inline">Traceability</span>
                           </Link>
                         </Button>
                       </div>

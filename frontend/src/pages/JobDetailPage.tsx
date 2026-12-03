@@ -42,6 +42,8 @@ import {
 } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Textarea } from "@/components/ui/textarea"
+import { Progress } from "@/components/ui/progress"
+import { StageTimeline } from "@/components/StageTimeline"
 import { StatusBadge } from "@/components/StatusBadge"
 import { formatDateTime, formatDuration, formatHours, titleCase } from "@/lib/format"
 import {
@@ -51,7 +53,6 @@ import {
   Circle,
   Clock,
   Download,
-  ExternalLink,
   Loader2,
   Lock,
   Pencil,
@@ -141,6 +142,27 @@ export function JobDetailPage() {
     () => orderedStages.reduce((sum, stage) => sum + (Number(stage.plannedHours) || 0), 0),
     [orderedStages]
   )
+
+  const stageResults = useMemo(() => {
+    const results: Record<number, "pass" | "fail"> = {}
+    ;(job?.logs ?? []).forEach((log) => {
+      const stageId = log.stage?.id
+      if (!stageId) return
+      if (log.result === "fail") results[stageId] = "fail"
+      else if (!results[stageId]) results[stageId] = "pass"
+    })
+    return results
+  }, [job])
+
+  const completedStages = useMemo(
+    () => orderedStages.filter((stage) => stageResults[stage.id]),
+    [orderedStages, stageResults]
+  )
+
+  const progressPercent =
+    orderedStages.length === 0
+      ? 0
+      : Math.round((completedStages.length / orderedStages.length) * 100)
 
   const actualTotalMs = useMemo(() => {
     if (!job) return 0
@@ -337,12 +359,6 @@ export function JobDetailPage() {
           <Button variant="outline" asChild>
             <Link to="/jobs">All jobs</Link>
           </Button>
-          <Button variant="outline" asChild>
-            <Link to={`/trace?job=${encodeURIComponent(job.jobNo)}`}>
-              <ExternalLink className="mr-2 size-4" />
-              Trace
-            </Link>
-          </Button>
           {job.status === "in_progress" && !job.templateId && (
             <Button variant="outline" onClick={openEditStages}>
               <Pencil className="mr-2 size-4" />
@@ -359,6 +375,41 @@ export function JobDetailPage() {
           </Button>
         </div>
       </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Progress</CardTitle>
+          <CardDescription>
+            {job.section?.reference?.referenceNo
+              ? `${job.section.reference.referenceNo} / ${job.section.sectionNo}${
+                  job.dieNo ? ` · D${job.dieNo}` : ""
+                }${job.section.rackNo ? ` · Rack ${job.section.rackNo}` : ""} · `
+              : ""}
+            {completedStages.length} of {orderedStages.length} stages complete ·{" "}
+            {progressPercent}%
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <StageTimeline
+            stages={orderedStages}
+            results={stageResults}
+            currentStageId={currentId}
+            plain
+          />
+          <Progress value={progressPercent} />
+          <p className="text-xs text-muted-foreground">
+            {completedStages.length > 0
+              ? `Through ${completedStages[completedStages.length - 1]?.name}`
+              : "No stage completed yet"}
+            {job.status === "in_progress" && job.currentStage
+              ? ` · current stage ${job.currentStage.name}`
+              : ""}
+            {job.status === "completed" && job.hardness
+              ? ` · final hardness ${job.hardness}`
+              : ""}
+          </p>
+        </CardContent>
+      </Card>
 
       {job.section && (
         <Card>

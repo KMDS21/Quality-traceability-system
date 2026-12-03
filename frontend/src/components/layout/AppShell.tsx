@@ -12,7 +12,6 @@ import {
   MapPin,
   Package,
   ScrollText,
-  Search,
   Tags,
   Users,
   Workflow,
@@ -35,7 +34,6 @@ const mainNav: NavItem[] = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard, end: true },
   { to: "/sections", label: "Sections", icon: Layers },
   { to: "/jobs", label: "Jobs", icon: Factory },
-  { to: "/trace", label: "Traceability", icon: Search },
   { to: "/reports", label: "Reports", icon: BarChart3 },
   { to: "/imported-dies", label: "Imported dies", icon: Package },
 ]
