@@ -9,6 +9,11 @@ const common = {
   logging: false,
   define: { underscored: true },
   dialectOptions: ssl ? { ssl: { require: true, rejectUnauthorized: false } } : {},
+  // Neon's pooled endpoint can inherit a stray search_path from a previous
+  // client, so pin migrations to the public schema.
+  hooks: {
+    afterConnect: (connection) => connection.query("SET search_path TO public"),
+  },
 }
 
 function fromUrl() {
