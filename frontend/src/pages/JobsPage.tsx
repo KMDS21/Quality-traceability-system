@@ -179,13 +179,6 @@ export function JobsPage() {
                       <Link to={`/jobs/${job.id}`} className="hover:underline">
                         {job.jobNo}
                       </Link>
-                      <p className="text-xs text-muted-foreground">
-                        {job.section?.reference?.referenceNo
-                          ? `${job.section.reference.referenceNo} / ${job.section.sectionNo}${
-                              job.dieNo ? ` · D${job.dieNo}` : ""
-                            }`
-                          : "Standalone job"}
-                      </p>
                     </TableCell>
                     <TableCell>
                       <StatusBadge status={job.status} />
