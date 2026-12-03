@@ -13,6 +13,12 @@ const options = {
     acquire: 30000,
     idle: 10000,
   },
+  // The pooled Neon endpoint can hand back a connection that still carries a
+  // search_path from an earlier client. Pin every connection to public so
+  // models always resolve to the application schema.
+  hooks: {
+    afterConnect: (connection) => connection.query("SET search_path TO public"),
+  },
 }
 
 // Neon (and most hosted Postgres providers) require TLS. Honour DB_SSL, and

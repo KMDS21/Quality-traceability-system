@@ -169,6 +169,28 @@ async function listByBatch(batchId, { withLogs = false, limit, offset } = {}) {
   return { jobs: rows, total: count }
 }
 
+/**
+ * Loads every die of one or more sections with its stage sequence and, when
+ * requested, its logged actions. Used by the section report so it stays at a
+ * constant number of queries instead of one pair per die.
+ */
+async function listBySectionIds(sectionIds, { withLogs = false } = {}) {
+  if (!sectionIds.length) return []
+  const include = [...summaryIncludes, ...sequenceIncludes]
+  if (withLogs) include.push(...logIncludes)
+  const rows = await Job.findAll({
+    where: { sectionId: sectionIds },
+    include,
+    order: [
+      ["dieNo", "ASC"],
+      ...(withLogs
+        ? [[{ model: JobStageLog, as: "logs" }, "completedAt", "ASC"]]
+        : []),
+    ],
+  })
+  return rows.map(sortStageSequence)
+}
+
 async function countByBatchStatus(batchId) {
   const rows = await Job.findAll({
     where: { materialBatchId: batchId },
@@ -615,6 +637,7 @@ async function updateStageSequence(jobId, payload, actor) {
 module.exports = {
   list,
   listByBatch,
+  listBySectionIds,
   countByStatus,
   countByBatchStatus,
   recentFailures,

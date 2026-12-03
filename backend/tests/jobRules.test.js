@@ -76,4 +76,31 @@ describe("job rules", () => {
       })
     ).not.toThrow()
   })
+
+  test("accepts a fail that has a reason", () => {
+    expect(() =>
+      assertStageActionAllowed({
+        status: "in_progress",
+        result: "fail",
+        failReasonId: 7,
+        hasCurrentStage: true,
+      })
+    ).not.toThrow()
+  })
+
+  test("rejects a job with no current stage", () => {
+    expect(() =>
+      assertStageActionAllowed({
+        status: "in_progress",
+        result: "pass",
+        failReasonId: null,
+        hasCurrentStage: false,
+      })
+    ).toThrow("no current stage")
+  })
+
+  test("rounds failure rates to one decimal", () => {
+    expect(failureRate(2, 3)).toBe(66.7)
+    expect(failureRate(1, 8)).toBe(12.5)
+  })
 })

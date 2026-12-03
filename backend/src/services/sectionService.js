@@ -148,10 +148,8 @@ async function get(id) {
  */
 async function report(id) {
   const section = await get(id)
-  const jobs = await Promise.all(
-    section.dies.map((die) => jobService.findById(die.id, { withLogs: true }))
-  )
-  return { section, jobs: jobs.filter(Boolean) }
+  const jobs = await jobService.listBySectionIds([section.id], { withLogs: true })
+  return { section, jobs }
 }
 
 async function findOrCreateReference(payload, actor, transaction) {
