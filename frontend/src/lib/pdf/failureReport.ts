@@ -99,17 +99,7 @@ function rateText(rate: number | null | undefined): string {
   return rate === null || rate === undefined ? "—" : `${rate}%`
 }
 
-function overallRate(failed: number, finished: number): number | null {
-  if (finished === 0) return null
-  return Math.round((1000 * failed) / finished) / 10
-}
-
-function plural(count: number, singular: string, pluralForm = `${singular}s`): string {
-  return count === 1 ? singular : pluralForm
-}
-
 interface SectionContent {
-  summary: string
   body: string[][]
 }
 
@@ -117,13 +107,7 @@ function sectionContent(section: FailureSection, rows: FailureRows): SectionCont
   switch (section) {
     case "supplier": {
       const items = rows as SupplierFailure[]
-      const finished = items.reduce((total, row) => total + row.finished_jobs, 0)
-      const failed = items.reduce((total, row) => total + row.failed_jobs, 0)
       return {
-        summary: `${items.length} ${plural(items.length, "supplier")} · ${finished} finished ${plural(
-          finished,
-          "job"
-        )} · ${failed} failed · ${rateText(overallRate(failed, finished))} overall failure rate`,
         body: items.map((row) => [
           row.name,
           String(row.finished_jobs),
@@ -135,13 +119,7 @@ function sectionContent(section: FailureSection, rows: FailureRows): SectionCont
     }
     case "stage": {
       const items = rows as StageFailure[]
-      const actions = items.reduce((total, row) => total + row.total_actions, 0)
-      const failed = items.reduce((total, row) => total + row.failed_actions, 0)
       return {
-        summary: `${items.length} ${plural(items.length, "stage")} · ${actions} ${plural(
-          actions,
-          "stage action"
-        )} · ${failed} failed · ${rateText(overallRate(failed, actions))} overall failure rate`,
         body: items.map((row) => [
           row.name,
           String(row.total_actions),
@@ -152,24 +130,13 @@ function sectionContent(section: FailureSection, rows: FailureRows): SectionCont
     }
     case "reason": {
       const items = rows as ReasonFailure[]
-      const failures = items.reduce((total, row) => total + row.failures, 0)
       return {
-        summary: `${items.length} ${plural(items.length, "reason")} listed · ${failures} ${plural(
-          failures,
-          "failure"
-        )} recorded`,
         body: items.map((row) => [row.name, String(row.failures)]),
       }
     }
     case "batch": {
       const items = rows as BatchFailure[]
-      const finished = items.reduce((total, row) => total + row.finished_jobs, 0)
-      const failed = items.reduce((total, row) => total + row.failed_jobs, 0)
       return {
-        summary: `${items.length} ${plural(items.length, "raw material", "raw materials")} · ${finished} finished ${plural(
-          finished,
-          "job"
-        )} · ${failed} failed · ${rateText(overallRate(failed, finished))} overall failure rate`,
         body: items.map((row) => [
           row.material_type,
           row.supplier_name,
@@ -183,7 +150,6 @@ function sectionContent(section: FailureSection, rows: FailureRows): SectionCont
     case "failed": {
       const items = rows as Job[]
       return {
-        summary: `${items.length} failed ${plural(items.length, "job")}`,
         body: items.map((row) => [
           row.jobNo,
           row.batch?.materialType ?? "—",
@@ -251,12 +217,6 @@ export function buildFailureReport(
   y += 5
 
   doc.text(clean(`Period: ${periodText(filters)} · ${meta.periodNote}`), PAGE.margin, y)
-  y += 6
-
-  doc.setFont("helvetica", "bold")
-  doc.setFontSize(9)
-  doc.setTextColor(COLOR.text)
-  doc.text(clean(content.summary), PAGE.margin, y)
   y += 6
 
   doc.setDrawColor(COLOR.border)
