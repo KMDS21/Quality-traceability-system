@@ -32,4 +32,9 @@ const batches = asyncHandler(async (req, res) => {
   })
 })
 
-module.exports = { list, create, update, batches }
+const remove = asyncHandler(async (req, res) => {
+  const result = await supplierService.remove(req.params.id, req.user)
+  res.json({ data: result })
+})
+
+module.exports = { list, create, update, batches, remove }

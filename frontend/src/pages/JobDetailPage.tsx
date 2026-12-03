@@ -32,6 +32,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Label } from "@/components/ui/label"
+import { Input } from "@/components/ui/input"
 import {
   Select,
   SelectContent,
@@ -41,8 +42,10 @@ import {
 } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Textarea } from "@/components/ui/textarea"
+import { Progress } from "@/components/ui/progress"
+import { StageTimeline } from "@/components/StageTimeline"
 import { StatusBadge } from "@/components/StatusBadge"
-import { formatDateTime, titleCase } from "@/lib/format"
+import { formatDateTime, formatDuration, formatHours, titleCase } from "@/lib/format"
 import {
   ArrowDown,
   ArrowUp,
@@ -50,7 +53,6 @@ import {
   Circle,
   Clock,
   Download,
-  ExternalLink,
   Loader2,
   Lock,
   Pencil,
@@ -66,6 +68,25 @@ function latestLog(logs: StageLog[] | undefined, stageId: number): StageLog | un
     .sort((a, b) => b.attemptNo - a.attemptNo)[0]
 }
 
+/** Date -> value for <input type="datetime-local"> in the browser's timezone. */
+function toLocalInput(value?: string | Date | null): string {
+  if (!value) return ""
+  const date = value instanceof Date ? value : new Date(value)
+  if (Number.isNaN(date.getTime())) return ""
+  const pad = (part: number) => String(part).padStart(2, "0")
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(
+    date.getHours()
+  )}:${pad(date.getMinutes())}`
+}
+
+function actualMs(log: StageLog | undefined): number | null {
+  if (!log?.startedAt || !log?.completedAt) return null
+  const start = new Date(log.startedAt).getTime()
+  const end = new Date(log.completedAt).getTime()
+  if (Number.isNaN(start) || Number.isNaN(end) || end < start) return null
+  return end - start
+}
+
 export function JobDetailPage() {
   const { id } = useParams()
   const [job, setJob] = useState<Job | null>(null)
@@ -77,6 +98,9 @@ export function JobDetailPage() {
   const [failOpen, setFailOpen] = useState(false)
   const [failReasonId, setFailReasonId] = useState("")
   const [failNote, setFailNote] = useState("")
+  const [finishAt, setFinishAt] = useState("")
+  const [hardness, setHardness] = useState("")
+  const [now, setNow] = useState(() => Date.now())
   const [exporting, setExporting] = useState(false)
   const [editOpen, setEditOpen] = useState(false)
   const [editStageIds, setEditStageIds] = useState<number[]>([])
@@ -111,8 +135,52 @@ export function JobDetailPage() {
     if (!job?.stageSequence?.length) return []
     return [...job.stageSequence]
       .sort((a, b) => a.orderNo - b.orderNo)
-      .map((entry) => ({ ...entry.stage, orderNo: entry.orderNo }))
+      .map((entry) => ({ ...entry.stage, orderNo: entry.orderNo, plannedHours: entry.plannedHours }))
   }, [job])
+
+  const plannedTotalHours = useMemo(
+    () => orderedStages.reduce((sum, stage) => sum + (Number(stage.plannedHours) || 0), 0),
+    [orderedStages]
+  )
+
+  const stageResults = useMemo(() => {
+    const results: Record<number, "pass" | "fail"> = {}
+    ;(job?.logs ?? []).forEach((log) => {
+      const stageId = log.stage?.id
+      if (!stageId) return
+      if (log.result === "fail") results[stageId] = "fail"
+      else if (!results[stageId]) results[stageId] = "pass"
+    })
+    return results
+  }, [job])
+
+  const completedStages = useMemo(
+    () => orderedStages.filter((stage) => stageResults[stage.id]),
+    [orderedStages, stageResults]
+  )
+
+  const progressPercent =
+    orderedStages.length === 0
+      ? 0
+      : Math.round((completedStages.length / orderedStages.length) * 100)
+
+  const actualTotalMs = useMemo(() => {
+    if (!job) return 0
+    return orderedStages.reduce((sum, stage) => {
+      const log = latestLog(job.logs, stage.id)
+      return sum + (actualMs(log) ?? 0)
+    }, 0)
+  }, [job, orderedStages])
+
+  const actualTotalHours = actualTotalMs / 3_600_000
+  const totalVariance = actualTotalHours - plannedTotalHours
+
+  // Keep the live timer of the current stage moving.
+  useEffect(() => {
+    if (job?.status !== "in_progress") return
+    const timer = window.setInterval(() => setNow(Date.now()), 30_000)
+    return () => window.clearInterval(timer)
+  }, [job?.status])
 
   const sequenceRows = useMemo(
     () => [...(job?.stageSequence ?? [])].sort((a, b) => a.orderNo - b.orderNo),
@@ -193,6 +261,18 @@ export function JobDetailPage() {
     }
   }
 
+  const openPass = () => {
+    setFinishAt(toLocalInput(new Date()))
+    setHardness("")
+    setConfirmPass(true)
+  }
+
+  const openFail = () => {
+    setFinishAt(toLocalInput(new Date()))
+    setHardness("")
+    setFailOpen(true)
+  }
+
   const act = async (result: "pass" | "fail") => {
     if (!job) return
     setActing(true)
@@ -201,12 +281,16 @@ export function JobDetailPage() {
         result,
         failReasonId: result === "fail" ? Number(failReasonId) : null,
         note: result === "fail" ? failNote || null : null,
+        completedAt: finishAt ? new Date(finishAt).toISOString() : undefined,
+        hardness: result === "pass" ? hardness.trim() || undefined : undefined,
       })
       setJob(updated)
       setConfirmPass(false)
       setFailOpen(false)
       setFailReasonId("")
       setFailNote("")
+      setFinishAt("")
+      setHardness("")
       toast.success(result === "pass" ? "Stage passed" : "Job marked as failed")
     } catch (caught) {
       toast.error(apiError(caught))
@@ -239,6 +323,10 @@ export function JobDetailPage() {
   }
 
   const currentId = job.status === "in_progress" ? job.currentStage?.id : undefined
+  const isFinalStage =
+    job.status === "in_progress" &&
+    sequenceRows.length > 0 &&
+    Number(sequenceRows[sequenceRows.length - 1]?.stageId) === Number(job.currentStage?.id)
 
   return (
     <div className="space-y-6">
@@ -249,20 +337,29 @@ export function JobDetailPage() {
             <StatusBadge status={job.status} />
           </div>
           <p className="text-sm text-muted-foreground">
-            {job.dieType?.name} · {job.plant?.name} · created by {job.creator?.name}
+            {job.section?.reference?.referenceNo ? (
+              <>
+                <Link
+                  to={`/sections/${job.section.id}`}
+                  className="font-medium text-foreground hover:underline"
+                >
+                  {job.section.reference.referenceNo} / {job.section.sectionNo}
+                </Link>
+                {job.dieNo ? ` · D${job.dieNo}` : ""}
+                {job.section.rackNo ? ` · Rack ${job.section.rackNo}` : ""} ·{" "}
+              </>
+            ) : null}
+            {job.dieType?.name}
+            {job.plateType ? ` · ${job.plateType.name}` : ""}
+            {job.complexity && job.complexity !== "none" ? ` · ${titleCase(job.complexity)}` : ""}
+            {job.plant ? ` · ${job.plant.name}` : ""} · created by {job.creator?.name}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" asChild>
             <Link to="/jobs">All jobs</Link>
           </Button>
-          <Button variant="outline" asChild>
-            <Link to={`/trace?job=${encodeURIComponent(job.jobNo)}`}>
-              <ExternalLink className="mr-2 size-4" />
-              Trace
-            </Link>
-          </Button>
-          {job.status === "in_progress" && (
+          {job.status === "in_progress" && !job.templateId && (
             <Button variant="outline" onClick={openEditStages}>
               <Pencil className="mr-2 size-4" />
               Edit stages
@@ -281,7 +378,76 @@ export function JobDetailPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Material origin</CardTitle>
+          <CardTitle>Progress</CardTitle>
+          <CardDescription>
+            {job.section?.reference?.referenceNo
+              ? `${job.section.reference.referenceNo} / ${job.section.sectionNo}${
+                  job.dieNo ? ` · D${job.dieNo}` : ""
+                }${job.section.rackNo ? ` · Rack ${job.section.rackNo}` : ""} · `
+              : ""}
+            {completedStages.length} of {orderedStages.length} stages complete ·{" "}
+            {progressPercent}%
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <StageTimeline
+            stages={orderedStages}
+            results={stageResults}
+            currentStageId={currentId}
+            plain
+          />
+          <Progress value={progressPercent} />
+          <p className="text-xs text-muted-foreground">
+            {completedStages.length > 0
+              ? `Through ${completedStages[completedStages.length - 1]?.name}`
+              : "No stage completed yet"}
+            {job.status === "in_progress" && job.currentStage
+              ? ` · current stage ${job.currentStage.name}`
+              : ""}
+            {job.status === "completed" && job.hardness
+              ? ` · final hardness ${job.hardness}`
+              : ""}
+          </p>
+        </CardContent>
+      </Card>
+
+      {job.section && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Reference & rack</CardTitle>
+            <CardDescription>
+              The main work and the shared storage place for this die.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div>
+              <p className="text-xs text-muted-foreground uppercase">Reference</p>
+              <Link
+                to={`/sections/${job.section.id}`}
+                className="font-medium hover:underline"
+              >
+                {job.section.reference?.referenceNo ?? "—"}
+              </Link>
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground uppercase">Section</p>
+              <p className="font-medium">{job.section.sectionNo}</p>
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground uppercase">Die</p>
+              <p className="font-medium">{job.dieNo ? `D${job.dieNo}` : "—"}</p>
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground uppercase">Rack</p>
+              <p className="font-medium">{job.section.rackNo ?? "—"}</p>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Raw material origin</CardTitle>
           <CardDescription>The chain that answers which supplier was involved.</CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -290,15 +456,11 @@ export function JobDetailPage() {
             <p className="font-medium">{job.batch?.supplier?.name ?? "—"}</p>
           </div>
           <div>
-            <p className="text-xs text-muted-foreground uppercase">Batch</p>
-            <p className="font-medium">{job.batch?.batchNo ?? "—"}</p>
-          </div>
-          <div>
-            <p className="text-xs text-muted-foreground uppercase">Material</p>
+            <p className="text-xs text-muted-foreground uppercase">Raw material</p>
             <p className="font-medium">{job.batch?.materialType ?? "—"}</p>
           </div>
           <div>
-            <p className="text-xs text-muted-foreground uppercase">Batch status</p>
+            <p className="text-xs text-muted-foreground uppercase">Raw material status</p>
             <Badge variant="outline" className="mt-1 capitalize">
               {job.batch?.status ?? "—"}
             </Badge>
@@ -326,6 +488,12 @@ export function JobDetailPage() {
             <p className="text-xs text-muted-foreground uppercase">Created by</p>
             <p className="text-sm font-medium">{job.creator?.name ?? "—"}</p>
           </div>
+          {job.hardness ? (
+            <div>
+              <p className="text-xs text-muted-foreground uppercase">Final hardness</p>
+              <p className="text-sm font-medium">{job.hardness}</p>
+            </div>
+          ) : null}
         </CardContent>
       </Card>
 
@@ -339,9 +507,49 @@ export function JobDetailPage() {
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
+          <div className="grid gap-3 rounded-md border bg-muted/30 p-3 sm:grid-cols-3">
+            <div>
+              <p className="text-xs text-muted-foreground uppercase">Planned total</p>
+              <p className="text-sm font-semibold">{formatHours(plannedTotalHours)}</p>
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground uppercase">Actual so far</p>
+              <p className="text-sm font-semibold">
+                {actualTotalMs > 0 ? formatDuration(actualTotalMs) : "—"}
+              </p>
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground uppercase">Variance</p>
+              <p
+                className={`text-sm font-semibold ${
+                  totalVariance > 0 ? "text-red-600" : "text-emerald-600"
+                }`}
+              >
+                {actualTotalMs > 0 && plannedTotalHours > 0
+                  ? totalVariance > 0
+                    ? `+${formatDuration(totalVariance * 3_600_000)} over`
+                    : "On time"
+                  : "—"}
+              </p>
+            </div>
+          </div>
+
           {orderedStages.map((stage) => {
             const log = latestLog(job.logs, stage.id)
             const isCurrent = currentId === stage.id
+            const planned = Number(stage.plannedHours)
+            const hasPlan =
+              stage.plannedHours !== null &&
+              stage.plannedHours !== undefined &&
+              stage.plannedHours !== ""
+            const elapsed = actualMs(log)
+            const overMs =
+              elapsed !== null && hasPlan ? elapsed - planned * 3_600_000 : null
+            const liveMs =
+              isCurrent && job.currentStageStartedAt
+                ? Math.max(0, now - new Date(job.currentStageStartedAt).getTime())
+                : null
+            const liveOver = liveMs !== null && hasPlan && liveMs > planned * 3_600_000
 
             return (
               <div
@@ -414,6 +622,42 @@ export function JobDetailPage() {
                       ) : (
                         <p className="mt-1 text-xs text-muted-foreground">Not started</p>
                       )}
+                      <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                        {hasPlan && (
+                          <span className="text-muted-foreground">
+                            Planned {formatHours(planned)}
+                          </span>
+                        )}
+                        {elapsed !== null && (
+                          <span>Actual {formatDuration(elapsed)}</span>
+                        )}
+                        {overMs !== null && (
+                          <span
+                            className={
+                              overMs > 0
+                                ? "font-medium text-red-600"
+                                : "font-medium text-emerald-600"
+                            }
+                          >
+                            {overMs > 0
+                              ? `+${formatDuration(overMs)} over`
+                              : "On time"}
+                          </span>
+                        )}
+                        {liveMs !== null && (
+                          <span
+                            className={
+                              liveOver
+                                ? "font-medium text-red-600"
+                                : "text-muted-foreground"
+                            }
+                          >
+                            Elapsed {formatDuration(liveMs)}
+                            {hasPlan ? ` of ${formatHours(planned)}` : ""}
+                            {liveOver ? " · over plan" : ""}
+                          </span>
+                        )}
+                      </div>
                     </div>
                   </div>
 
@@ -422,7 +666,7 @@ export function JobDetailPage() {
                       <Button
                         size="lg"
                         className="min-w-28 bg-emerald-600 hover:bg-emerald-700"
-                        onClick={() => setConfirmPass(true)}
+                        onClick={openPass}
                         disabled={acting}
                       >
                         Pass
@@ -431,7 +675,7 @@ export function JobDetailPage() {
                         size="lg"
                         variant="destructive"
                         className="min-w-28"
-                        onClick={() => setFailOpen(true)}
+                        onClick={openFail}
                         disabled={acting}
                       >
                         Fail
@@ -454,10 +698,39 @@ export function JobDetailPage() {
               and the log cannot be edited afterwards.
             </AlertDialogDescription>
           </AlertDialogHeader>
+          <div className="space-y-2">
+            <Label htmlFor="pass-finish">Finished at</Label>
+            <Input
+              id="pass-finish"
+              type="datetime-local"
+              value={finishAt}
+              min={toLocalInput(job.currentStageStartedAt)}
+              max={toLocalInput(new Date())}
+              onChange={(event) => setFinishAt(event.target.value)}
+            />
+            <p className="text-xs text-muted-foreground">
+              Stage time is finish time minus the stage start.
+            </p>
+          </div>
+          {isFinalStage && (
+            <div className="space-y-2">
+              <Label htmlFor="pass-hardness">Final hardness</Label>
+              <Input
+                id="pass-hardness"
+                required
+                value={hardness}
+                onChange={(event) => setHardness(event.target.value)}
+                placeholder="e.g. 58 HRC"
+              />
+              <p className="text-xs text-muted-foreground">
+                Required to finish the job. It is saved on the final quality record.
+              </p>
+            </div>
+          )}
           <AlertDialogFooter>
             <AlertDialogCancel disabled={acting}>Cancel</AlertDialogCancel>
             <AlertDialogAction
-              disabled={acting}
+              disabled={acting || (isFinalStage && !hardness.trim())}
               onClick={(event) => {
                 event.preventDefault()
                 act("pass")
@@ -500,6 +773,17 @@ export function JobDetailPage() {
                 value={failNote}
                 onChange={(event) => setFailNote(event.target.value)}
                 placeholder="What was observed?"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="fail-finish">Finished at</Label>
+              <Input
+                id="fail-finish"
+                type="datetime-local"
+                value={finishAt}
+                min={toLocalInput(job.currentStageStartedAt)}
+                max={toLocalInput(new Date())}
+                onChange={(event) => setFinishAt(event.target.value)}
               />
             </div>
           </div>

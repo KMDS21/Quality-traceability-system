@@ -13,12 +13,14 @@ const JobStageLog = require("./jobStageLog")(sequelize)
 const JobStage = require("./jobStage")(sequelize)
 const ImportedDie = require("./importedDie")(sequelize)
 const AuditLog = require("./auditLog")(sequelize)
+const PlateType = require("./plateType")(sequelize)
+const ProcessTemplate = require("./processTemplate")(sequelize)
+const ProcessTemplateStage = require("./processTemplateStage")(sequelize)
+const Reference = require("./reference")(sequelize)
+const Section = require("./section")(sequelize)
 
 Supplier.hasMany(MaterialBatch, { foreignKey: "supplierId", as: "batches" })
 MaterialBatch.belongsTo(Supplier, { foreignKey: "supplierId", as: "supplier" })
-
-Plant.hasMany(MaterialBatch, { foreignKey: "plantId", as: "batches" })
-MaterialBatch.belongsTo(Plant, { foreignKey: "plantId", as: "plant" })
 
 MaterialBatch.hasMany(Job, { foreignKey: "materialBatchId", as: "jobs" })
 Job.belongsTo(MaterialBatch, { foreignKey: "materialBatchId", as: "batch" })
@@ -58,6 +60,38 @@ JobStageLog.belongsTo(FailReason, { foreignKey: "failReasonId", as: "failReason"
 User.hasMany(AuditLog, { foreignKey: "userId", as: "auditLogs" })
 AuditLog.belongsTo(User, { foreignKey: "userId", as: "user" })
 
+ImportedDie.belongsTo(Supplier, { foreignKey: "supplierId", as: "supplier" })
+ImportedDie.belongsTo(Plant, { foreignKey: "plantId", as: "plant" })
+ImportedDie.belongsTo(DieType, { foreignKey: "dieTypeId", as: "dieType" })
+
+DieType.hasMany(PlateType, { foreignKey: "dieTypeId", as: "plateTypes" })
+PlateType.belongsTo(DieType, { foreignKey: "dieTypeId", as: "dieType" })
+
+PlateType.hasMany(ProcessTemplate, { foreignKey: "plateTypeId", as: "templates" })
+ProcessTemplate.belongsTo(PlateType, { foreignKey: "plateTypeId", as: "plateType" })
+
+ProcessTemplate.hasMany(ProcessTemplateStage, { foreignKey: "templateId", as: "stages" })
+ProcessTemplateStage.belongsTo(ProcessTemplate, { foreignKey: "templateId", as: "template" })
+ProcessTemplateStage.belongsTo(ProcessStage, { foreignKey: "stageId", as: "stage" })
+
+PlateType.hasMany(Job, { foreignKey: "plateTypeId", as: "jobs" })
+Job.belongsTo(PlateType, { foreignKey: "plateTypeId", as: "plateType" })
+Job.belongsTo(ProcessTemplate, { foreignKey: "templateId", as: "template" })
+
+Reference.hasMany(Section, { foreignKey: "referenceId", as: "sections" })
+Section.belongsTo(Reference, { foreignKey: "referenceId", as: "reference" })
+Reference.belongsTo(User, { foreignKey: "createdBy", as: "creator" })
+
+Section.belongsTo(DieType, { foreignKey: "dieTypeId", as: "dieType" })
+Section.belongsTo(PlateType, { foreignKey: "plateTypeId", as: "plateType" })
+Section.belongsTo(Plant, { foreignKey: "plantId", as: "plant" })
+Section.belongsTo(MaterialBatch, { foreignKey: "materialBatchId", as: "batch" })
+Section.belongsTo(ProcessTemplate, { foreignKey: "templateId", as: "template" })
+Section.belongsTo(User, { foreignKey: "createdBy", as: "creator" })
+
+Section.hasMany(Job, { foreignKey: "sectionId", as: "dies" })
+Job.belongsTo(Section, { foreignKey: "sectionId", as: "section" })
+
 module.exports = {
   sequelize,
   User,
@@ -73,4 +107,9 @@ module.exports = {
   JobStageLog,
   ImportedDie,
   AuditLog,
+  PlateType,
+  ProcessTemplate,
+  ProcessTemplateStage,
+  Reference,
+  Section,
 }

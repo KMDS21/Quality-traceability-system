@@ -9,9 +9,15 @@ import type {
   ImportedDie,
   Job,
   JobOptions,
+  MaterialBatch,
   Plant,
+  PlateType,
   ProcessStage,
+  ProcessTemplate,
   ReasonFailure,
+  Reference,
+  Section,
+  SectionReport,
   StageFailure,
   Supplier,
   SupplierFailure,
@@ -40,6 +46,29 @@ export const authApi = {
     unwrap<{ changed: boolean }>(api.patch("/auth/password", { currentPassword, newPassword })),
 }
 
+export const referencesApi = {
+  list: () => unwrap<Reference[]>(api.get("/references")),
+  create: (payload: Record<string, unknown>) =>
+    unwrap<Reference>(api.post("/references", payload)),
+  update: (id: number, payload: Record<string, unknown>) =>
+    unwrap<Reference>(api.patch(`/references/${id}`, payload)),
+  remove: (id: number) => unwrap<{ id: number }>(api.delete(`/references/${id}`)),
+}
+
+export const sectionsApi = {
+  list: (params: Record<string, unknown>) => list<Section>("/sections", params),
+  get: (id: number | string) => unwrap<Section>(api.get(`/sections/${id}`)),
+  report: (id: number | string) =>
+    unwrap<SectionReport>(api.get(`/sections/${id}/report`)),
+  create: (payload: Record<string, unknown>) => unwrap<Section>(api.post("/sections", payload)),
+  addDies: (id: number | string, payload: Record<string, unknown>) =>
+    unwrap<Section>(api.post(`/sections/${id}/dies`, payload)),
+  update: (id: number | string, payload: Record<string, unknown>) =>
+    unwrap<Section>(api.patch(`/sections/${id}`, payload)),
+  remove: (id: number | string) =>
+    unwrap<{ id: number; deletedJobs: number }>(api.delete(`/sections/${id}`)),
+}
+
 export const jobsApi = {
   list: (params: Record<string, unknown>) => list<Job>("/jobs", params),
   get: (id: number | string) => unwrap<Job>(api.get(`/jobs/${id}`)),
@@ -55,8 +84,8 @@ export const jobsApi = {
 
 export const traceApi = {
   job: (jobNo: string) => unwrap<TraceJob>(api.get(`/trace/job/${encodeURIComponent(jobNo)}`)),
-  batch: (batchNo: string, params?: Record<string, unknown>) =>
-    unwrap<TraceBatch>(api.get(`/trace/batch/${encodeURIComponent(batchNo)}`, { params })),
+  batch: (id: number | string, params?: Record<string, unknown>) =>
+    unwrap<TraceBatch>(api.get(`/trace/batch/${id}`, { params })),
   supplier: (id: number) => unwrap<TraceSupplier>(api.get(`/trace/supplier/${id}`)),
 }
 
@@ -75,6 +104,8 @@ export const reportsApi = {
 export const resourcesApi = {
   suppliers: () => list<Supplier>("/suppliers", { limit: 100 }),
   plants: () => list<Plant>("/plants", { limit: 100 }),
+  batches: () => list<MaterialBatch>("/batches", { limit: 100 }),
+  plateTypes: () => unwrap<PlateType[]>(api.get("/plate-types")),
   workstations: () => list<Workstation>("/workstations", { limit: 100 }),
   dieTypes: () => list<DieType>("/die-types", { limit: 100 }),
   stages: (includeInactive = false) =>
@@ -85,6 +116,8 @@ export const resourcesApi = {
     unwrap<T>(api.post(path, payload)),
   update: <T>(path: string, id: number, payload: Record<string, unknown>) =>
     unwrap<T>(api.patch(`${path}/${id}`, payload)),
+  remove: (path: string, id: number | string) =>
+    unwrap<{ id: number }>(api.delete(`${path}/${id}`)),
 }
 
 export const usersApi = {
@@ -94,12 +127,21 @@ export const usersApi = {
     unwrap<User>(api.patch(`/users/${id}`, payload)),
 }
 
+export const processTemplatesApi = {
+  list: (params?: Record<string, unknown>) =>
+    unwrap<ProcessTemplate[]>(api.get("/process-templates", { params })),
+  save: (payload: Record<string, unknown>) =>
+    unwrap<ProcessTemplate>(api.put("/process-templates", payload)),
+  remove: (id: number) => unwrap<{ id: number }>(api.delete(`/process-templates/${id}`)),
+}
+
 export const importedDiesApi = {
   list: (params: Record<string, unknown>) => list<ImportedDie>("/imported-dies", params),
   create: (payload: Record<string, unknown>) =>
     unwrap<ImportedDie>(api.post("/imported-dies", payload)),
   update: (id: number, payload: Record<string, unknown>) =>
     unwrap<ImportedDie>(api.patch(`/imported-dies/${id}`, payload)),
+  remove: (id: number) => unwrap<{ id: number }>(api.delete(`/imported-dies/${id}`)),
 }
 
 export const auditApi = {

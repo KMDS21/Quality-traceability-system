@@ -35,4 +35,19 @@ async function update(id, payload, actor) {
   return reason
 }
 
-module.exports = { list, create, update }
+async function remove(id, actor) {
+  const reason = await FailReason.findByPk(id)
+  if (!reason) throw ApiError.notFound("Fail reason not found")
+  const before = reason.toJSON()
+  await reason.destroy()
+  await auditService.record({
+    userId: actor.id,
+    action: "delete",
+    entity: "fail_reason",
+    entityId: id,
+    oldValue: before,
+  })
+  return { id: Number(id) }
+}
+
+module.exports = { list, create, update, remove }

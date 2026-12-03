@@ -81,6 +81,16 @@
     --sidebar-accent-foreground: oklch(0.205 0 0);
     --sidebar-border: oklch(0.922 0 0);
     --sidebar-ring: oklch(0.708 0 0);
+
+    /* Login screen: soft branded wash that follows the light theme. */
+    --auth-bg-from: oklch(0.966 0.024 264);
+    --auth-bg-via: oklch(0.996 0.006 280);
+    --auth-bg-to: oklch(0.955 0.03 300);
+    --auth-glow-a: oklch(0.585 0.233 264 / 16%);
+    --auth-glow-b: oklch(0.606 0.208 300 / 13%);
+    --auth-panel-from: oklch(0.342 0.089 266);
+    --auth-panel-via: oklch(0.292 0.078 271);
+    --auth-panel-to: oklch(0.246 0.062 283);
 }
 
 .dark {
@@ -115,6 +125,16 @@
     --sidebar-accent-foreground: oklch(0.985 0 0);
     --sidebar-border: oklch(1 0 0 / 10%);
     --sidebar-ring: oklch(0.556 0 0);
+
+    /* Login screen: deep navy/indigo wash for the dark theme. */
+    --auth-bg-from: oklch(0.185 0.038 265);
+    --auth-bg-via: oklch(0.145 0.005 285);
+    --auth-bg-to: oklch(0.196 0.045 300);
+    --auth-glow-a: oklch(0.585 0.233 264 / 22%);
+    --auth-glow-b: oklch(0.606 0.208 300 / 16%);
+    --auth-panel-from: oklch(0.272 0.09 266);
+    --auth-panel-via: oklch(0.228 0.072 274);
+    --auth-panel-to: oklch(0.192 0.055 292);
 }
 
 @layer base {
@@ -127,4 +147,32 @@
   html {
     @apply font-sans;
     }
+}
+
+@layer utilities {
+  /* Fixed wash behind the login screen. The three layers give the page depth
+     without an image and recolor automatically through the theme tokens. */
+  .auth-gradient {
+    background-image:
+      radial-gradient(48rem 32rem at 100% 0%, var(--auth-glow-a), transparent 65%),
+      radial-gradient(42rem 30rem at 0% 100%, var(--auth-glow-b), transparent 65%),
+      linear-gradient(
+        135deg,
+        var(--auth-bg-from) 0%,
+        var(--auth-bg-via) 52%,
+        var(--auth-bg-to) 100%
+      );
+  }
+
+  /* The brand half of the split layout. */
+  .auth-panel-gradient {
+    background-image:
+      radial-gradient(34rem 26rem at 12% 0%, oklch(1 0 0 / 16%), transparent 60%),
+      linear-gradient(
+        155deg,
+        var(--auth-panel-from) 0%,
+        var(--auth-panel-via) 55%,
+        var(--auth-panel-to) 100%
+      );
+  }
 }

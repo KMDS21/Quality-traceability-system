@@ -13,5 +13,6 @@ router.use(authenticate)
 router.get("/", controller.list)
 router.post("/", authorize("admin"), validate(workstationCreate), controller.create)
 router.patch("/:id", authorize("admin"), validate(workstationCreate.partial()), controller.update)
+router.delete("/:id", authorize("admin"), controller.remove)
 
 module.exports = router

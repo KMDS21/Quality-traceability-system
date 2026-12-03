@@ -6,24 +6,35 @@ const {
   Supplier,
   Plant,
   DieType,
+  PlateType,
+  ProcessTemplate,
+  ProcessTemplateStage,
   Workstation,
   ProcessStage,
   User,
   JobStage,
   JobStageLog,
   FailReason,
+  Reference,
+  Section,
 } = require("../models")
 const ApiError = require("../utils/ApiError")
 const auditService = require("./auditService")
+const processTemplateService = require("./processTemplateService")
 const { nextInSequence, assertStageActionAllowed } = require("../domain/jobRules")
 
 const summaryIncludes = [
   { model: DieType, as: "dieType", attributes: ["id", "name"] },
+  {
+    model: PlateType,
+    as: "plateType",
+    attributes: ["id", "name", "dieTypeId", "hasComplexity"],
+  },
   { model: Plant, as: "plant", attributes: ["id", "name", "location"] },
   {
     model: MaterialBatch,
     as: "batch",
-    attributes: ["id", "batchNo", "materialType", "status"],
+    attributes: ["id", "materialType", "status"],
     include: [{ model: Supplier, as: "supplier", attributes: ["id", "name"] }],
   },
   {
@@ -31,6 +42,12 @@ const summaryIncludes = [
     as: "currentStage",
     attributes: ["id", "name", "orderNo"],
     include: [{ model: Workstation, as: "workstation", attributes: ["id", "name", "location"] }],
+  },
+  {
+    model: Section,
+    as: "section",
+    attributes: ["id", "referenceId", "sectionNo", "rackNo"],
+    include: [{ model: Reference, as: "reference", attributes: ["id", "referenceNo"] }],
   },
   { model: User, as: "creator", attributes: ["id", "name"] },
 ]
@@ -102,7 +119,16 @@ async function list(filters, { limit, offset }) {
   if (filters.plantId) where.plantId = filters.plantId
   if (filters.dieTypeId) where.dieTypeId = filters.dieTypeId
   if (filters.batchId) where.materialBatchId = filters.batchId
-  if (filters.search) where.jobNo = { [Op.iLike]: `%${filters.search}%` }
+  if (filters.sectionId) where.sectionId = filters.sectionId
+  if (filters.search) {
+    const term = `%${filters.search}%`
+    where[Op.or] = [
+      { jobNo: { [Op.iLike]: term } },
+      { "$section.section_no$": { [Op.iLike]: term } },
+      { "$section.reference.reference_no$": { [Op.iLike]: term } },
+      { "$section.rack_no$": { [Op.iLike]: term } },
+    ]
+  }
   if (filters.from || filters.to) {
     where.createdAt = {}
     if (filters.from) where.createdAt[Op.gte] = new Date(filters.from)
@@ -125,6 +151,7 @@ async function list(filters, { limit, offset }) {
     limit,
     offset,
     distinct: true,
+    subQuery: false,
     order: [["createdAt", "DESC"]],
   })
   return { jobs: rows, total: count }
@@ -182,86 +209,144 @@ async function get(id) {
   return job
 }
 
+/**
+ * Validates the shared setup of a die (raw material, die type, plate,
+ * complexity, plant and process template) and returns everything a job needs.
+ * Used both by the single-job endpoint and by section creation.
+ */
+async function resolveSetup(payload, transaction) {
+  const batch = await MaterialBatch.findByPk(payload.materialBatchId, { transaction })
+  if (!batch) throw ApiError.unprocessable("Raw material does not exist")
+  if (batch.status !== "active") {
+    throw ApiError.unprocessable(`Material ${batch.materialType} is ${batch.status}`)
+  }
+
+  const dieType = await DieType.findByPk(payload.dieTypeId, { transaction })
+  if (!dieType || !dieType.isActive) throw ApiError.unprocessable("Die type is not available")
+
+  const plateType = await PlateType.findByPk(payload.plateTypeId, { transaction })
+  if (!plateType || !plateType.isActive) {
+    throw ApiError.unprocessable("Plate type is not available")
+  }
+  if (Number(plateType.dieTypeId) !== Number(dieType.id)) {
+    throw ApiError.unprocessable(
+      `Plate type ${plateType.name} does not belong to ${dieType.name}`
+    )
+  }
+
+  const complexity = plateType.hasComplexity ? payload.complexity ?? "none" : "none"
+  if (plateType.hasComplexity && complexity === "none") {
+    throw ApiError.unprocessable(`Choose Simple, Medium or Complex for ${plateType.name}`)
+  }
+  if (!plateType.hasComplexity && complexity !== "none") {
+    throw ApiError.unprocessable(`${plateType.name} has a single process; complexity must be none`)
+  }
+
+  const plant = await Plant.findByPk(payload.plantId, { transaction })
+  if (!plant || !plant.isActive) throw ApiError.unprocessable("Plant is not available")
+
+  const template = await ProcessTemplate.findOne({
+    where: { plateTypeId: plateType.id, complexity, isActive: true },
+    include: [
+      {
+        model: ProcessTemplateStage,
+        as: "stages",
+        include: [{ model: ProcessStage, as: "stage" }],
+      },
+    ],
+    transaction,
+  })
+  if (!template || template.stages.length === 0) {
+    const label = [dieType.name, plateType.name, complexity !== "none" ? complexity : null]
+      .filter(Boolean)
+      .join(" / ")
+    throw ApiError.unprocessable(
+      `No process template is configured for ${label}. Set it up in Admin -> Process templates.`
+    )
+  }
+
+  const templateStages = [...template.stages].sort((a, b) => a.orderNo - b.orderNo)
+  const inactive = templateStages.find((row) => !row.stage?.isActive)
+  if (inactive) {
+    throw ApiError.unprocessable(
+      `Stage ${inactive.stage?.name ?? inactive.stageId} in this template is inactive`
+    )
+  }
+  if (templateStages.length === 0) throw ApiError.unprocessable("No process stages are configured")
+
+  return { batch, dieType, plateType, complexity, plant, template, templateStages }
+}
+
+/** Creates one die job from an already-resolved setup, with its stage snapshot. */
+async function insertJob(setup, { jobNo, sectionId = null, dieNo = null, notes = null }, actor, transaction) {
+  const cleanJobNo = String(jobNo).trim()
+  const duplicate = await Job.findOne({ where: { jobNo: cleanJobNo }, transaction })
+  if (duplicate) throw ApiError.conflict(`Job number ${cleanJobNo} already exists`)
+
+  const { batch, dieType, plateType, complexity, plant, template, templateStages } = setup
+
+  const job = await Job.create(
+    {
+      jobNo: cleanJobNo,
+      sectionId,
+      dieNo,
+      dieTypeId: dieType.id,
+      plateTypeId: plateType.id,
+      complexity,
+      templateId: template.id,
+      plantId: plant.id,
+      materialBatchId: batch.id,
+      currentStageId: templateStages[0].stageId,
+      currentStageStartedAt: new Date(),
+      status: "in_progress",
+      notes: notes || null,
+      createdBy: actor.id,
+    },
+    { transaction }
+  )
+
+  await JobStage.bulkCreate(
+    templateStages.map((row, index) => ({
+      jobId: job.id,
+      stageId: row.stageId,
+      orderNo: index + 1,
+      plannedHours: row.plannedHours,
+    })),
+    { transaction }
+  )
+
+  await auditService.record({
+    userId: actor.id,
+    action: "create",
+    entity: "job",
+    entityId: job.id,
+    newValue: {
+      jobNo: job.jobNo,
+      sectionId: job.sectionId,
+      dieNo: job.dieNo,
+      materialBatchId: job.materialBatchId,
+      dieTypeId: job.dieTypeId,
+      plateTypeId: job.plateTypeId,
+      complexity: job.complexity,
+      templateId: job.templateId,
+      plantId: job.plantId,
+      stageIds: templateStages.map((row) => Number(row.stageId)),
+    },
+    transaction,
+  })
+
+  return job
+}
+
 async function create(payload, actor) {
   return sequelize.transaction(async (transaction) => {
-    const batch = await MaterialBatch.findByPk(payload.materialBatchId, { transaction })
-    if (!batch) throw ApiError.unprocessable("Material batch does not exist")
-    if (batch.status !== "active") {
-      throw ApiError.unprocessable(`Batch ${batch.batchNo} is ${batch.status}`)
-    }
-
-    const dieType = await DieType.findByPk(payload.dieTypeId, { transaction })
-    if (!dieType || !dieType.isActive) throw ApiError.unprocessable("Die type is not available")
-
-    const plant = await Plant.findByPk(payload.plantId, { transaction })
-    if (!plant || !plant.isActive) throw ApiError.unprocessable("Plant is not available")
-
-    const requested = Array.isArray(payload.stageIds) ? payload.stageIds.map(Number) : []
-    let stages
-    if (requested.length > 0) {
-      if (new Set(requested).size !== requested.length) {
-        throw ApiError.unprocessable("Each stage can appear only once in a job")
-      }
-      const found = await ProcessStage.findAll({ where: { id: requested }, transaction })
-      if (found.length !== requested.length) {
-        throw ApiError.unprocessable("One or more selected stages do not exist")
-      }
-      const inactive = found.find((stage) => !stage.isActive)
-      if (inactive) throw ApiError.unprocessable(`Stage ${inactive.name} is inactive`)
-      const byId = new Map(found.map((stage) => [stage.id, stage]))
-      stages = requested.map((id) => byId.get(id))
-    } else {
-      stages = await ProcessStage.findAll({
-        where: { isActive: true },
-        order: [["orderNo", "ASC"]],
-        transaction,
-      })
-    }
-    if (stages.length === 0) throw ApiError.unprocessable("No process stages are configured")
-
-    const jobNo = String(payload.jobNo).trim()
-    const duplicate = await Job.findOne({ where: { jobNo }, transaction })
-    if (duplicate) throw ApiError.conflict(`Job number ${jobNo} already exists`)
-
-    const job = await Job.create(
-      {
-        jobNo,
-        dieTypeId: payload.dieTypeId,
-        plantId: payload.plantId,
-        materialBatchId: payload.materialBatchId,
-        currentStageId: stages[0].id,
-        currentStageStartedAt: new Date(),
-        status: "in_progress",
-        notes: payload.notes || null,
-        createdBy: actor.id,
-      },
-      { transaction }
+    const setup = await resolveSetup(payload, transaction)
+    const job = await insertJob(
+      setup,
+      { jobNo: payload.jobNo, notes: payload.notes },
+      actor,
+      transaction
     )
-
-    await JobStage.bulkCreate(
-      stages.map((stage, index) => ({
-        jobId: job.id,
-        stageId: stage.id,
-        orderNo: index + 1,
-      })),
-      { transaction }
-    )
-
-    await auditService.record({
-      userId: actor.id,
-      action: "create",
-      entity: "job",
-      entityId: job.id,
-      newValue: {
-        jobNo: job.jobNo,
-        materialBatchId: job.materialBatchId,
-        dieTypeId: job.dieTypeId,
-        plantId: job.plantId,
-        stageIds: stages.map((stage) => stage.id),
-      },
-      transaction,
-    })
-
     return findById(job.id, { transaction, withLogs: true })
   })
 }
@@ -295,13 +380,30 @@ async function actOnCurrentStage(jobId, payload, actor) {
       }
     }
 
+    // The final pass finishes the job, so the measured hardness is mandatory.
+    const nextEntry = payload.result === "pass" ? nextInSequence(sequence, current.id) : null
+    const finishing = payload.result === "pass" && !nextEntry
+    const hardness = payload.hardness?.trim() || null
+    if (finishing && !hardness) {
+      throw ApiError.unprocessable("Enter the final hardness before finishing the job")
+    }
+
     const maxAttempt = await JobStageLog.max("attemptNo", {
       where: { jobId: job.id, stageId: current.id },
       transaction,
     })
     const attemptNo = (Number.isFinite(maxAttempt) ? maxAttempt : 0) + 1
-    const completedAt = new Date()
+    const completedAt = payload.completedAt ? new Date(payload.completedAt) : new Date()
+    if (Number.isNaN(completedAt.getTime())) {
+      throw ApiError.unprocessable("Finish time is not a valid date")
+    }
     const startedAt = job.currentStageStartedAt || job.createdAt || completedAt
+    if (completedAt.getTime() < new Date(startedAt).getTime()) {
+      throw ApiError.unprocessable("Finish time cannot be before the stage started")
+    }
+    if (completedAt.getTime() > Date.now() + 5 * 60 * 1000) {
+      throw ApiError.unprocessable("Finish time cannot be in the future")
+    }
 
     await JobStageLog.create(
       {
@@ -319,26 +421,27 @@ async function actOnCurrentStage(jobId, payload, actor) {
     )
 
     const before = { status: job.status, currentStageId: job.currentStageId }
-    let nextEntry = null
 
     if (payload.result === "fail") {
       await job.update(
         { status: "failed", finishedAt: completedAt, currentStageStartedAt: null },
         { transaction }
       )
+    } else if (nextEntry) {
+      await job.update(
+        { currentStageId: nextEntry.stageId, currentStageStartedAt: completedAt },
+        { transaction }
+      )
     } else {
-      nextEntry = nextInSequence(sequence, current.id)
-      if (nextEntry) {
-        await job.update(
-          { currentStageId: nextEntry.stageId, currentStageStartedAt: completedAt },
-          { transaction }
-        )
-      } else {
-        await job.update(
-          { status: "completed", finishedAt: completedAt, currentStageStartedAt: null },
-          { transaction }
-        )
-      }
+      await job.update(
+        {
+          status: "completed",
+          finishedAt: completedAt,
+          currentStageStartedAt: null,
+          hardness,
+        },
+        { transaction }
+      )
     }
 
     await auditService.record({
@@ -353,6 +456,7 @@ async function actOnCurrentStage(jobId, payload, actor) {
         stageName: current.name,
         failReasonId: failReason ? failReason.id : null,
         note: payload.note || null,
+        hardness: finishing ? hardness : undefined,
         status: payload.result === "fail" ? "failed" : nextEntry ? "in_progress" : "completed",
       },
       transaction,
@@ -403,17 +507,17 @@ async function update(id, payload, actor) {
 }
 
 async function listForFilterOptions() {
-  const [batches, dieTypes, plants, stages] = await Promise.all([
+  const [batches, plateTypes, plants, stages, templates] = await Promise.all([
     MaterialBatch.findAll({
       where: { status: "active" },
-      include: [
-        { model: Supplier, as: "supplier", attributes: ["id", "name"] },
-        { model: Plant, as: "plant", attributes: ["id", "name"] },
-      ],
-      order: [["receivedDate", "DESC"], ["id", "DESC"]],
+      include: [{ model: Supplier, as: "supplier", attributes: ["id", "name"] }],
+      order: [["materialType", "ASC"], ["id", "ASC"]],
       limit: 100,
     }),
-    DieType.findAll({ where: { isActive: true }, order: [["name", "ASC"]], limit: 100 }),
+    PlateType.findAll({
+      where: { isActive: true },
+      order: [["sortOrder", "ASC"], ["name", "ASC"]],
+    }),
     Plant.findAll({ where: { isActive: true }, order: [["name", "ASC"]], limit: 100 }),
     ProcessStage.findAll({
       where: { isActive: true },
@@ -422,8 +526,19 @@ async function listForFilterOptions() {
         { model: Workstation, as: "workstation", attributes: ["id", "name", "location"] },
       ],
     }),
+    processTemplateService.listForOptions(),
   ])
-  return { batches, dieTypes, plants, stages }
+
+  // Only die types that actually have plates can be used for production jobs.
+  const dieTypeIds = [...new Set(plateTypes.map((plate) => Number(plate.dieTypeId)))]
+  const dieTypes = dieTypeIds.length
+    ? await DieType.findAll({
+        where: { id: { [Op.in]: dieTypeIds }, isActive: true },
+        order: [["name", "ASC"]],
+      })
+    : []
+
+  return { batches, dieTypes, plants, plateTypes, templates, stages }
 }
 
 async function updateStageSequence(jobId, payload, actor) {
@@ -432,6 +547,11 @@ async function updateStageSequence(jobId, payload, actor) {
     if (!job) throw ApiError.notFound("Job not found")
     if (job.status !== "in_progress") {
       throw ApiError.conflict("Only in-progress jobs can have their stage sequence changed")
+    }
+    if (job.templateId) {
+      throw ApiError.conflict(
+        "This job follows a fixed process template; its stages cannot be changed"
+      )
     }
 
     const sequence = [...(job.stageSequence ?? [])].sort((a, b) => a.orderNo - b.orderNo)
@@ -502,6 +622,8 @@ module.exports = {
   findByJobNo,
   get,
   create,
+  resolveSetup,
+  insertJob,
   actOnCurrentStage,
   update,
   updateStageSequence,

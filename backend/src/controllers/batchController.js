@@ -9,7 +9,6 @@ const list = asyncHandler(async (req, res) => {
     ...pagination,
     search: toText(req.query.search),
     supplierId: toInt(req.query.supplierId),
-    plantId: toInt(req.query.plantId),
     status: toText(req.query.status),
   })
   res.json({ data: rows, meta: toPageMeta({ ...pagination, total: count }) })
@@ -35,4 +34,9 @@ const jobs = asyncHandler(async (req, res) => {
   res.json({ data: result })
 })
 
-module.exports = { list, get, create, update, jobs }
+const remove = asyncHandler(async (req, res) => {
+  const result = await batchService.remove(req.params.id, req.user)
+  res.json({ data: result })
+})
+
+module.exports = { list, get, create, update, jobs, remove }

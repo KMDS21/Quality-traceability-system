@@ -29,9 +29,10 @@ async function byJobNo(jobNo) {
   }
 }
 
-async function byBatchNo(batchNo, { page = 1, limit = 20, offset = 0 } = {}) {
-  const batch = await batchService.findByBatchNo(batchNo.trim())
-  if (!batch) throw ApiError.notFound(`No batch found with number ${batchNo}`)
+async function byBatchId(id, { page = 1, limit = 20, offset = 0 } = {}) {
+  if (!id) throw ApiError.notFound("Raw material not found")
+  const batch = await batchService.findById(id)
+  if (!batch) throw ApiError.notFound("Raw material not found")
 
   const [{ jobs, total }, statusCounts] = await Promise.all([
     jobService.listByBatch(batch.id, { limit, offset }),
@@ -82,4 +83,4 @@ async function bySupplier(id) {
   return { supplier, batches: enriched, total: batches.count }
 }
 
-module.exports = { byJobNo, byBatchNo, bySupplier }
+module.exports = { byJobNo, byBatchId, bySupplier }

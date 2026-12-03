@@ -1,44 +1,51 @@
 const { Op } = require("sequelize")
-const { MaterialBatch, Supplier, Plant, Job } = require("../models")
+const sequelize = require("../config/database")
+const { MaterialBatch, Supplier, Job } = require("../models")
 const ApiError = require("../utils/ApiError")
 const auditService = require("./auditService")
 const jobService = require("./jobService")
+const { purgeJobs } = require("./jobPurgeService")
 
-const batchIncludes = [
-  { model: Supplier, as: "supplier", attributes: ["id", "name"] },
-  { model: Plant, as: "plant", attributes: ["id", "name"] },
-]
+const batchIncludes = [{ model: Supplier, as: "supplier", attributes: ["id", "name"] }]
 
-async function assertReferences({ supplierId, plantId }) {
-  if (supplierId) {
-    const supplier = await Supplier.findByPk(supplierId)
-    if (!supplier) throw ApiError.unprocessable("Supplier does not exist")
-  }
-  if (plantId) {
-    const plant = await Plant.findByPk(plantId)
-    if (!plant) throw ApiError.unprocessable("Plant does not exist")
+async function assertSupplier(supplierId) {
+  if (!supplierId) return
+  const supplier = await Supplier.findByPk(supplierId)
+  if (!supplier) throw ApiError.unprocessable("Supplier does not exist")
+}
+
+async function assertUnique({ supplierId, materialType }, excludeId) {
+  if (!supplierId || !materialType) return
+  const existing = await MaterialBatch.findOne({
+    where: {
+      supplierId,
+      materialType,
+      ...(excludeId ? { id: { [Op.ne]: excludeId } } : {}),
+    },
+  })
+  if (existing) {
+    throw ApiError.conflict("This supplier already supplies that raw material")
   }
 }
 
-async function list({ search, supplierId, plantId, status, limit, offset }) {
+async function list({ search, supplierId, status, limit, offset }) {
   const where = {}
   if (search) {
     where[Op.or] = [
-      { batchNo: { [Op.iLike]: `%${search}%` } },
       { materialType: { [Op.iLike]: `%${search}%` } },
+      { "$supplier.name$": { [Op.iLike]: `%${search}%` } },
     ]
   }
   if (supplierId) where.supplierId = supplierId
-  if (plantId) where.plantId = plantId
   if (status) where.status = status
 
   return MaterialBatch.findAndCountAll({
     where,
-    include: batchIncludes,
+    include: batchIncludes.map((entry) => ({ ...entry, required: false })),
     limit,
     offset,
     distinct: true,
-    order: [["receivedDate", "DESC"], ["id", "DESC"]],
+    order: [["materialType", "ASC"], ["id", "ASC"]],
   })
 }
 
@@ -50,22 +57,15 @@ async function findById(id, options = {}) {
   })
 }
 
-async function findByBatchNo(batchNo, options = {}) {
-  return MaterialBatch.findOne({
-    where: { batchNo },
-    include: batchIncludes,
-    transaction: options.transaction,
-  })
-}
-
 async function get(id) {
   const batch = await findById(id)
-  if (!batch) throw ApiError.notFound("Material batch not found")
+  if (!batch) throw ApiError.notFound("Raw material not found")
   return batch
 }
 
 async function create(payload, actor) {
-  await assertReferences(payload)
+  await assertSupplier(payload.supplierId)
+  await assertUnique(payload)
   const batch = await MaterialBatch.create(payload)
   await auditService.record({
     userId: actor.id,
@@ -79,20 +79,24 @@ async function create(payload, actor) {
 
 async function update(id, payload, actor) {
   const batch = await get(id)
-  await assertReferences(payload)
+  await assertSupplier(payload.supplierId)
 
   const before = batch.toJSON()
-  const changesSupplier = payload.supplierId && payload.supplierId !== batch.supplierId
-  const changesNumber = payload.batchNo && payload.batchNo !== batch.batchNo
+  const nextSupplier = payload.supplierId ?? batch.supplierId
+  const nextMaterial = payload.materialType ?? batch.materialType
+  const identityChanged =
+    nextSupplier !== batch.supplierId || nextMaterial !== batch.materialType
 
-  if (changesSupplier || changesNumber) {
+  if (identityChanged) {
     const jobs = await Job.count({ where: { materialBatchId: id } })
     if (jobs > 0) {
       throw ApiError.unprocessable(
-        "The supplier and batch number cannot change once a job uses this batch"
+        "The supplier and raw material cannot change once a job uses this record"
       )
     }
   }
+
+  await assertUnique({ supplierId: nextSupplier, materialType: nextMaterial }, id)
 
   await batch.update(payload)
   await auditService.record({
@@ -112,4 +116,34 @@ async function jobs(id, query) {
   return { batch, jobs: rows, total }
 }
 
-module.exports = { list, findById, findByBatchNo, get, create, update, jobs }
+async function remove(id, actor) {
+  return sequelize.transaction(async (transaction) => {
+    const batch = await MaterialBatch.findByPk(id, { transaction })
+    if (!batch) throw ApiError.notFound("Raw material not found")
+
+    const jobIds = (
+      await Job.findAll({
+        where: { materialBatchId: id },
+        attributes: ["id"],
+        transaction,
+      })
+    ).map((job) => job.id)
+
+    await purgeJobs(jobIds, transaction)
+    await batch.destroy({ transaction })
+
+    await auditService.record({
+      userId: actor.id,
+      action: "delete",
+      entity: "material_batch",
+      entityId: id,
+      oldValue: batch,
+      newValue: { deletedJobs: jobIds.length },
+      transaction,
+    })
+
+    return { id: Number(id), deletedJobs: jobIds.length }
+  })
+}
+
+module.exports = { list, findById, get, create, update, jobs, remove }

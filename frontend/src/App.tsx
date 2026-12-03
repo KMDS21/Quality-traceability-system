@@ -4,13 +4,15 @@ import { AppShell } from "@/components/layout/AppShell"
 import { ProtectedRoute, RequireRole } from "@/routes/ProtectedRoute"
 import { LoginPage } from "@/pages/LoginPage"
 import { DashboardPage } from "@/pages/DashboardPage"
+import { SectionsPage } from "@/pages/SectionsPage"
+import { SectionDetailPage } from "@/pages/SectionDetailPage"
 import { JobsPage } from "@/pages/JobsPage"
 import { JobDetailPage } from "@/pages/JobDetailPage"
-import { TracePage } from "@/pages/TracePage"
 import { ReportsPage } from "@/pages/ReportsPage"
 import { ImportedDiesPage } from "@/pages/ImportedDiesPage"
 import { AuditPage } from "@/pages/AuditPage"
 import { ResourcePage } from "@/pages/admin/ResourcePage"
+import { ProcessTemplatesPage } from "@/pages/admin/ProcessTemplatesPage"
 import { resourceConfigs } from "@/pages/admin/resourceConfigs"
 
 function AdminResource({ configKey }: { configKey: keyof typeof resourceConfigs }) {
@@ -35,9 +37,10 @@ export function App() {
           }
         >
           <Route index element={<DashboardPage />} />
+          <Route path="sections" element={<SectionsPage />} />
+          <Route path="sections/:id" element={<SectionDetailPage />} />
           <Route path="jobs" element={<JobsPage />} />
           <Route path="jobs/:id" element={<JobDetailPage />} />
-          <Route path="trace" element={<TracePage />} />
           <Route path="reports" element={<ReportsPage />} />
           <Route path="imported-dies" element={<ImportedDiesPage />} />
 
@@ -50,15 +53,20 @@ export function App() {
           <Route path="admin/batches" element={<AdminResource configKey="batches" />} />
           <Route path="admin/stages" element={<AdminResource configKey="stages" />} />
           <Route path="admin/die-types" element={<AdminResource configKey="dieTypes" />} />
+          <Route path="admin/plate-types" element={<AdminResource configKey="plateTypes" />} />
+          <Route
+            path="admin/process-templates"
+            element={
+              <RequireRole role="admin">
+                <ProcessTemplatesPage />
+              </RequireRole>
+            }
+          />
           <Route
             path="admin/fail-reasons"
             element={<AdminResource configKey="failReasons" />}
           />
           <Route path="admin/users" element={<AdminResource configKey="users" />} />
-          <Route
-            path="admin/imported-dies"
-            element={<AdminResource configKey="importedDies" />}
-          />
           <Route
             path="admin/audit"
             element={

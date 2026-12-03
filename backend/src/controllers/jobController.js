@@ -13,6 +13,7 @@ const list = asyncHandler(async (req, res) => {
       dieTypeId: toInt(req.query.dieTypeId),
       supplierId: toInt(req.query.supplierId),
       batchId: toInt(req.query.batchId),
+      sectionId: toInt(req.query.sectionId),
       from: toText(req.query.from),
       to: toText(req.query.to),
     },

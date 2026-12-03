@@ -243,9 +243,9 @@ export function ReportsPage() {
           </div>
 
           <p className="w-full text-xs text-muted-foreground">
-            Applies to every card below and to the PDF exports. Job reports and batch figures use
-            the job creation date; stage and reason figures use the stage completion date. Imported
-            dies are never included.
+            Applies to every card below and to the PDF exports. Job reports and raw material figures
+            use the job creation date; stage and reason figures use the stage completion date.
+            Imported dies are never included.
           </p>
         </CardContent>
       </Card>
@@ -366,8 +366,8 @@ export function ReportsPage() {
 
           <Card>
             <ReportCardHeader
-              title="Failure rate by batch"
-              description="Batches with the highest failure rate first."
+              title="Failure rate by raw material"
+              description="Raw materials with the highest failure rate first."
               busy={exportingSection === "batch"}
               onExport={() => exportSection("batch")}
             />
@@ -375,7 +375,7 @@ export function ReportsPage() {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Batch</TableHead>
+                    <TableHead>Raw material</TableHead>
                     <TableHead>Supplier</TableHead>
                     <TableHead>Status</TableHead>
                     <TableHead className="text-right">Finished</TableHead>
@@ -386,7 +386,7 @@ export function ReportsPage() {
                 <TableBody>
                   {batches.map((row) => (
                     <TableRow key={row.id}>
-                      <TableCell className="font-medium">{row.batch_no}</TableCell>
+                      <TableCell className="font-medium">{row.material_type}</TableCell>
                       <TableCell>{row.supplier_name}</TableCell>
                       <TableCell className="capitalize">{row.status}</TableCell>
                       <TableCell className="text-right">{row.finished_jobs}</TableCell>
@@ -419,7 +419,7 @@ export function ReportsPage() {
                   <TableHeader>
                     <TableRow>
                       <TableHead>Job</TableHead>
-                      <TableHead>Batch</TableHead>
+                      <TableHead>Raw material</TableHead>
                       <TableHead className="hidden sm:table-cell">Supplier</TableHead>
                       <TableHead className="hidden md:table-cell">Created</TableHead>
                       <TableHead className="text-right">Report</TableHead>
@@ -429,7 +429,7 @@ export function ReportsPage() {
                     {failedJobs.map((job) => (
                       <TableRow key={job.id}>
                         <TableCell className="font-medium">{job.jobNo}</TableCell>
-                        <TableCell>{job.batch?.batchNo ?? "—"}</TableCell>
+                        <TableCell>{job.batch?.materialType ?? "—"}</TableCell>
                         <TableCell className="hidden sm:table-cell">
                           {job.batch?.supplier?.name ?? "—"}
                         </TableCell>

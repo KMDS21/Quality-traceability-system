@@ -3,6 +3,16 @@ import type { FormEvent } from "react"
 import { api, apiError } from "@/api/client"
 import { resourcesApi } from "@/api/endpoints"
 import { Alert, AlertDescription } from "@/components/ui/alert"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader } from "@/components/ui/card"
@@ -34,7 +44,7 @@ import {
 } from "@/components/ui/table"
 import { Textarea } from "@/components/ui/textarea"
 import { formatDate } from "@/lib/format"
-import { ArrowDown, ArrowUp, Pencil, Plus } from "lucide-react"
+import { ArrowDown, ArrowUp, Pencil, Plus, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 
 export interface ResourceField {
@@ -45,8 +55,9 @@ export interface ResourceField {
   requiredOnEdit?: boolean
   createOnly?: boolean
   defaultValue?: string
+  defaultChecked?: boolean
   options?: { value: string; label: string }[]
-  optionsFrom?: "suppliers" | "plants" | "workstations"
+  optionsFrom?: "suppliers" | "plants" | "workstations" | "dieTypes"
   creatableFrom?: "workstations"
   placeholder?: string
 }
@@ -54,7 +65,7 @@ export interface ResourceField {
 export interface ResourceColumn {
   key: string
   label: string
-  format?: "date" | "boolean" | "capitalize"
+  format?: "date" | "boolean" | "capitalize" | "yesNo"
 }
 
 export interface ResourceConfig {
@@ -64,6 +75,8 @@ export interface ResourceConfig {
   array?: boolean
   searchable?: boolean
   reorderable?: boolean
+  deletable?: boolean
+  deleteWarning?: string
   params?: Record<string, unknown>
   columns: ResourceColumn[]
   fields: ResourceField[]
@@ -94,6 +107,7 @@ function renderCell(row: Row, column: ResourceColumn) {
     const text = String(value).replace(/_/g, " ")
     return text.charAt(0).toUpperCase() + text.slice(1)
   }
+  if (column.format === "yesNo") return value ? "Yes" : "No"
   return String(value)
 }
 
@@ -111,6 +125,8 @@ export function ResourcePage({ config }: { config: ResourceConfig }) {
   const [addName, setAddName] = useState("")
   const [addLocation, setAddLocation] = useState("")
   const [adding, setAdding] = useState(false)
+  const [deleting, setDeleting] = useState<Row | null>(null)
+  const [removing, setRemoving] = useState(false)
 
   const load = useCallback(() => {
     setLoading(true)
@@ -142,7 +158,9 @@ export function ResourcePage({ config }: { config: ResourceConfig }) {
           ? (await resourcesApi.suppliers()).data
           : source === "plants"
             ? (await resourcesApi.plants()).data
-            : (await resourcesApi.workstations()).data
+            : source === "dieTypes"
+              ? (await resourcesApi.dieTypes()).data
+              : (await resourcesApi.workstations()).data
       setOptions((current) => ({
         ...current,
         [field.name]: items.map((item) => ({
@@ -165,7 +183,7 @@ export function ResourcePage({ config }: { config: ResourceConfig }) {
   const defaults = useMemo(() => {
     const value: FormState = {}
     config.fields.forEach((field) => {
-      if (field.type === "checkbox") value[field.name] = true
+      if (field.type === "checkbox") value[field.name] = field.defaultChecked ?? true
       else if (field.defaultValue) value[field.name] = field.defaultValue
       else if (field.name === "status") value[field.name] = "active"
       else if (field.name === "role") value[field.name] = "manager"
@@ -259,6 +277,25 @@ export function ResourcePage({ config }: { config: ResourceConfig }) {
       toast.error(apiError(caught))
     } finally {
       setAdding(false)
+    }
+  }
+
+  const confirmDelete = async () => {
+    if (!deleting) return
+    setRemoving(true)
+    try {
+      await resourcesApi.remove(config.path, Number(deleting.id))
+      toast.success(
+        `${String(
+          deleting.name ?? deleting.materialType ?? deleting.refNo ?? config.title
+        )} deleted`
+      )
+      setDeleting(null)
+      load()
+    } catch (caught) {
+      toast.error(apiError(caught))
+    } finally {
+      setRemoving(false)
     }
   }
 
@@ -367,6 +404,17 @@ export function ResourcePage({ config }: { config: ResourceConfig }) {
                         >
                           <Pencil className="size-4" />
                         </Button>
+                        {config.deletable && (
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="text-muted-foreground hover:text-destructive"
+                            onClick={() => setDeleting(row)}
+                            aria-label="Delete"
+                          >
+                            <Trash2 className="size-4" />
+                          </Button>
+                        )}
                       </div>
                     </TableCell>
                   </TableRow>
@@ -520,6 +568,39 @@ export function ResourcePage({ config }: { config: ResourceConfig }) {
           </form>
         </DialogContent>
       </Dialog>
+
+      <AlertDialog
+        open={deleting !== null}
+        onOpenChange={(open) => {
+          if (!open && !removing) setDeleting(null)
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              Delete{" "}
+              {String(deleting?.name ?? deleting?.materialType ?? deleting?.refNo ?? "this record")}?
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {config.deleteWarning ? `${config.deleteWarning} ` : ""}
+              This cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={removing}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={removing}
+              onClick={(event) => {
+                event.preventDefault()
+                confirmDelete()
+              }}
+              className="bg-destructive text-white hover:bg-destructive/90"
+            >
+              {removing ? "Deleting..." : "Delete"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }

@@ -23,4 +23,9 @@ const reorder = asyncHandler(async (req, res) => {
   res.json({ data: stages })
 })
 
-module.exports = { list, create, update, reorder }
+const remove = asyncHandler(async (req, res) => {
+  const result = await stageCatalogService.remove(req.params.id, req.user)
+  res.json({ data: result })
+})
+
+module.exports = { list, create, update, reorder, remove }

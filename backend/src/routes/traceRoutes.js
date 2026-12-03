@@ -7,7 +7,7 @@ const router = express.Router()
 router.use(authenticate)
 
 router.get("/job/:jobNo", controller.job)
-router.get("/batch/:batchNo", controller.batch)
+router.get("/batch/:id", controller.batch)
 router.get("/supplier/:id", controller.supplier)
 
 module.exports = router

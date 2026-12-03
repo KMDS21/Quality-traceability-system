@@ -11,7 +11,6 @@ export interface User {
 export interface Supplier {
   id: number
   name: string
-  contact?: string | null
   notes?: string | null
   isActive: boolean
 }
@@ -27,6 +26,36 @@ export interface DieType {
   id: number
   name: string
   isActive: boolean
+}
+
+export type Complexity = "none" | "simple" | "medium" | "complex"
+
+export interface PlateType {
+  id: number
+  dieTypeId: number
+  name: string
+  hasComplexity: boolean
+  sortOrder: number
+  isActive: boolean
+  dieType?: Pick<DieType, "id" | "name">
+}
+
+export interface ProcessTemplateStage {
+  id: number
+  templateId: number
+  stageId: number
+  orderNo: number
+  plannedHours: string | number
+  stage?: ProcessStage
+}
+
+export interface ProcessTemplate {
+  id: number
+  plateTypeId: number
+  complexity: Complexity
+  isActive: boolean
+  plateType?: PlateType
+  stages: ProcessTemplateStage[]
 }
 
 export interface Workstation {
@@ -56,20 +85,16 @@ export interface JobStage {
   jobId: number
   stageId: number
   orderNo: number
+  plannedHours?: string | number | null
   stage: ProcessStage
 }
 
 export interface MaterialBatch {
   id: number
-  batchNo: string
   materialType: string
-  receivedDate?: string | null
-  quantity?: string | number | null
-  unit?: string | null
   status: "active" | "quarantined" | "closed"
   remarks?: string | null
   supplier?: Pick<Supplier, "id" | "name">
-  plant?: Pick<Plant, "id" | "name">
 }
 
 export type JobStatus = "in_progress" | "completed" | "failed"
@@ -86,17 +111,85 @@ export interface StageLog {
   failReason?: { id: number; name: string } | null
 }
 
+export interface Reference {
+  id: number
+  referenceNo: string
+  notes?: string | null
+  sectionCount?: number
+  createdAt?: string
+  creator?: { id: number; name: string } | null
+}
+
+export interface SectionDie {
+  id: number
+  jobNo: string
+  dieNo: number
+  status: JobStatus
+  currentStage?: ProcessStage | null
+  currentStageStartedAt?: string | null
+  finishedAt?: string | null
+  createdAt: string
+}
+
+export interface SectionProgress {
+  total: number
+  completed: number
+  failed: number
+  inProgress: number
+}
+
+export interface Section {
+  id: number
+  referenceId: number
+  sectionNo: string
+  dieTypeId: number
+  plateTypeId?: number | null
+  complexity: Complexity
+  plantId: number
+  materialBatchId: number
+  templateId?: number | null
+  rackNo?: string | null
+  notes?: string | null
+  reference?: Pick<Reference, "id" | "referenceNo"> | null
+  dieType?: Pick<DieType, "id" | "name"> | null
+  plateType?: Pick<PlateType, "id" | "name" | "hasComplexity"> | null
+  plant?: Pick<Plant, "id" | "name" | "location"> | null
+  batch?: MaterialBatch | null
+  template?: Pick<ProcessTemplate, "id" | "complexity"> | null
+  dies: SectionDie[]
+  progress: SectionProgress
+  createdAt: string
+}
+
+export interface SectionReport {
+  section: Section
+  jobs: Job[]
+}
+
 export interface Job {
   id: number
   jobNo: string
+  sectionId?: number | null
+  dieNo?: number | null
+  section?: {
+    id: number
+    referenceId: number
+    sectionNo: string
+    rackNo?: string | null
+    reference?: { id: number; referenceNo: string } | null
+  } | null
   status: JobStatus
   notes?: string | null
+  hardness?: string | null
   currentStage?: ProcessStage | null
   currentStageStartedAt?: string | null
   finishedAt?: string | null
   createdAt: string
   batch: MaterialBatch
   dieType: DieType
+  plateType?: PlateType | null
+  complexity?: Complexity
+  templateId?: number | null
   plant: Plant
   creator: { id: number; name: string }
   logs?: StageLog[]
@@ -107,6 +200,8 @@ export interface JobOptions {
   batches: MaterialBatch[]
   dieTypes: DieType[]
   plants: Plant[]
+  plateTypes: PlateType[]
+  templates: ProcessTemplate[]
   stages: ProcessStage[]
 }
 
@@ -133,7 +228,7 @@ export interface SupplierFailure {
 
 export interface BatchFailure {
   id: number
-  batch_no: string
+  material_type: string
   status: string
   supplier_id: number
   supplier_name: string
@@ -212,9 +307,14 @@ export interface TraceSupplier {
 export interface ImportedDie {
   id: number
   refNo: string
-  dieType: string
-  source?: string | null
-  importDate?: string | null
+  dieTypeId?: number | null
+  dieType?: Pick<DieType, "id" | "name"> | null
+  supplierId?: number | null
+  supplier?: Pick<Supplier, "id" | "name"> | null
+  plantId?: number | null
+  plant?: Pick<Plant, "id" | "name"> | null
+  rackNumber?: string | null
+  receiveDate?: string | null
   quantity?: number | null
   status: string
   remarks?: string | null

@@ -9,18 +9,18 @@ const activeField = {
 export const resourceConfigs: Record<string, ResourceConfig> = {
   suppliers: {
     title: "Suppliers",
-    description: "The companies whose raw material is traced. Deactivate rather than delete.",
+    description: "The companies whose raw material is traced.",
     path: "/suppliers",
     searchable: true,
+    deletable: true,
+    deleteWarning: "Deleting a supplier also deletes its raw materials and their jobs.",
     columns: [
       { key: "name", label: "Name" },
-      { key: "contact", label: "Contact" },
       { key: "notes", label: "Notes" },
       { key: "isActive", label: "Status", format: "boolean" },
     ],
     fields: [
       { name: "name", label: "Name", required: true },
-      { name: "contact", label: "Contact" },
       { name: "notes", label: "Notes", type: "textarea" },
       activeField,
     ],
@@ -28,9 +28,11 @@ export const resourceConfigs: Record<string, ResourceConfig> = {
 
   plants: {
     title: "Plants",
-    description: "Factory sites where batches are received and jobs run.",
+    description: "Factory sites where raw material is received and jobs run.",
     path: "/plants",
     searchable: true,
+    deletable: true,
+    deleteWarning: "Deleting a plant also deletes its jobs.",
     columns: [
       { key: "name", label: "Name" },
       { key: "location", label: "Location" },
@@ -44,16 +46,16 @@ export const resourceConfigs: Record<string, ResourceConfig> = {
   },
 
   batches: {
-    title: "Material batches",
-    description: "One delivery from one supplier. Batch number is unique per supplier.",
+    title: "Raw material",
+    description: "A raw material supplied by a supplier. The supplier and material pair is unique.",
     path: "/batches",
     searchable: true,
+    deletable: true,
+    deleteWarning: "Deleting a raw material also deletes its jobs.",
     columns: [
-      { key: "batchNo", label: "Batch" },
       { key: "supplier.name", label: "Supplier" },
-      { key: "materialType", label: "Material" },
+      { key: "materialType", label: "Raw material" },
       { key: "status", label: "Status", format: "capitalize" },
-      { key: "receivedDate", label: "Received", format: "date" },
     ],
     fields: [
       {
@@ -63,18 +65,7 @@ export const resourceConfigs: Record<string, ResourceConfig> = {
         required: true,
         optionsFrom: "suppliers",
       },
-      {
-        name: "plantId",
-        label: "Plant",
-        type: "select",
-        required: true,
-        optionsFrom: "plants",
-      },
-      { name: "batchNo", label: "Batch number", required: true },
-      { name: "materialType", label: "Material type", required: true },
-      { name: "receivedDate", label: "Received date", type: "date" },
-      { name: "quantity", label: "Quantity", type: "number" },
-      { name: "unit", label: "Unit", placeholder: "kg" },
+      { name: "materialType", label: "Raw material", required: true },
       {
         name: "status",
         label: "Status",
@@ -94,6 +85,7 @@ export const resourceConfigs: Record<string, ResourceConfig> = {
     description: "The physical places on the floor where a stage runs.",
     path: "/workstations",
     searchable: true,
+    deletable: true,
     columns: [
       { key: "name", label: "Name" },
       { key: "location", label: "Location" },
@@ -108,20 +100,20 @@ export const resourceConfigs: Record<string, ResourceConfig> = {
 
   stages: {
     title: "Process stages",
-    description: "The production sequence. Used stages are deactivated, never deleted.",
+    description: "The stages a job can run. Used stages can be deactivated instead.",
     path: "/stages",
     array: true,
-    reorderable: true,
+    deletable: true,
+    deleteWarning:
+      "Deleting a stage removes it from every job's sequence and deletes its recorded stage actions.",
     params: { includeInactive: true },
     columns: [
-      { key: "orderNo", label: "Order" },
       { key: "name", label: "Stage" },
       { key: "workstation.name", label: "Workstation" },
       { key: "isActive", label: "Status", format: "boolean" },
     ],
     fields: [
       { name: "name", label: "Name", required: true },
-      { name: "orderNo", label: "Order number", type: "number" },
       {
         name: "workstationId",
         label: "Workstation",
@@ -140,6 +132,8 @@ export const resourceConfigs: Record<string, ResourceConfig> = {
     description: "The products the factory makes from the raw material.",
     path: "/die-types",
     searchable: true,
+    deletable: true,
+    deleteWarning: "Deleting a die type also deletes the jobs that use it.",
     columns: [
       { key: "name", label: "Name" },
       { key: "isActive", label: "Status", format: "boolean" },
@@ -147,11 +141,46 @@ export const resourceConfigs: Record<string, ResourceConfig> = {
     fields: [{ name: "name", label: "Name", required: true }, activeField],
   },
 
+  plateTypes: {
+    title: "Plate types",
+    description: "The plates that make up each die type. Only Solid Die and Hollow Mandrel vary by complexity.",
+    path: "/plate-types",
+    array: true,
+    deletable: true,
+    deleteWarning:
+      "Deleting a plate type also removes its process templates. Jobs that use it must be deleted first.",
+    columns: [
+      { key: "dieType.name", label: "Die type" },
+      { key: "name", label: "Plate" },
+      { key: "hasComplexity", label: "Complexity", format: "yesNo" },
+      { key: "isActive", label: "Status", format: "boolean" },
+    ],
+    fields: [
+      {
+        name: "dieTypeId",
+        label: "Die type",
+        type: "select",
+        required: true,
+        requiredOnEdit: true,
+        optionsFrom: "dieTypes",
+      },
+      { name: "name", label: "Plate name", required: true, placeholder: "e.g. Mandrel" },
+      {
+        name: "hasComplexity",
+        label: "Has Simple / Medium / Complex variants",
+        type: "checkbox",
+        defaultChecked: false,
+      },
+      activeField,
+    ],
+  },
+
   failReasons: {
     title: "Fail reasons",
     description: "Categories required whenever a stage is marked Fail.",
     path: "/fail-reasons",
     array: true,
+    deletable: true,
     params: { includeInactive: true },
     columns: [
       { key: "name", label: "Reason" },
@@ -191,38 +220,6 @@ export const resourceConfigs: Record<string, ResourceConfig> = {
         ],
       },
       activeField,
-    ],
-  },
-
-  importedDies: {
-    title: "Imported dies",
-    description: "Dies bought in finished form. They never appear in production analytics.",
-    path: "/imported-dies",
-    searchable: true,
-    columns: [
-      { key: "refNo", label: "Reference" },
-      { key: "dieType", label: "Die type" },
-      { key: "source", label: "Source" },
-      { key: "status", label: "Status", format: "capitalize" },
-      { key: "importDate", label: "Imported", format: "date" },
-    ],
-    fields: [
-      { name: "refNo", label: "Reference number", required: true },
-      { name: "dieType", label: "Die type", required: true },
-      { name: "source", label: "Source or vendor" },
-      { name: "importDate", label: "Import date", type: "date" },
-      { name: "quantity", label: "Quantity", type: "number" },
-      {
-        name: "status",
-        label: "Status",
-        type: "select",
-        defaultValue: "in_stock",
-        options: [
-          { value: "in_stock", label: "In stock" },
-          { value: "out_stock", label: "Out of stock" },
-        ],
-      },
-      { name: "remarks", label: "Remarks", type: "textarea" },
     ],
   },
 }

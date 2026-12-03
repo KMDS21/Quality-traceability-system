@@ -13,5 +13,6 @@ router.get("/:id", controller.get)
 router.get("/:id/jobs", controller.jobs)
 router.post("/", authorize("admin"), validate(batchCreate), controller.create)
 router.patch("/:id", authorize("admin"), validate(batchCreate.partial()), controller.update)
+router.delete("/:id", authorize("admin"), controller.remove)
 
 module.exports = router

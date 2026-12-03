@@ -13,5 +13,6 @@ router.get("/", controller.list)
 router.patch("/reorder", authorize("admin"), validate(stageReorder), controller.reorder)
 router.post("/", authorize("admin"), validate(stageCreate), controller.create)
 router.patch("/:id", authorize("admin"), validate(stageCreate.partial()), controller.update)
+router.delete("/:id", authorize("admin"), controller.remove)
 
 module.exports = router

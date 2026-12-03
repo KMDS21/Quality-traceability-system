@@ -9,6 +9,8 @@ const list = asyncHandler(async (req, res) => {
     ...pagination,
     search: toText(req.query.search),
     status: toText(req.query.status),
+    from: toText(req.query.from),
+    to: toText(req.query.to),
   })
   res.json({ data: rows, meta: toPageMeta({ ...pagination, total: count }) })
 })
@@ -23,4 +25,9 @@ const update = asyncHandler(async (req, res) => {
   res.json({ data: record })
 })
 
-module.exports = { list, create, update }
+const remove = asyncHandler(async (req, res) => {
+  const result = await importedDieService.remove(req.params.id, req.user)
+  res.json({ data: result })
+})
+
+module.exports = { list, create, update, remove }

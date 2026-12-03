@@ -1,5 +1,5 @@
 const sequelize = require("../config/database")
-const { ProcessStage, Workstation, Job } = require("../models")
+const { ProcessStage, Workstation, Job, JobStage, JobStageLog, ProcessTemplateStage } = require("../models")
 const ApiError = require("../utils/ApiError")
 const auditService = require("./auditService")
 
@@ -100,4 +100,49 @@ async function reorder(ids, actor) {
   })
 }
 
-module.exports = { list, create, update, reorder }
+async function remove(id, actor) {
+  return sequelize.transaction(async (transaction) => {
+    const stage = await ProcessStage.findByPk(id, { transaction })
+    if (!stage) throw ApiError.notFound("Stage not found")
+
+    const active = await Job.count({
+      where: { currentStageId: id, status: "in_progress" },
+      transaction,
+    })
+    if (active > 0) {
+      throw ApiError.conflict(
+        "A job is currently at this stage. Finish or move that job before deleting it."
+      )
+    }
+
+    const templates = await ProcessTemplateStage.count({ where: { stageId: id }, transaction })
+    if (templates > 0) {
+      throw ApiError.conflict(
+        "This stage is used by process templates. Remove it from those templates first."
+      )
+    }
+
+    // Detach the stage from every job and drop its recorded actions, otherwise
+    // the foreign keys would keep it alive forever.
+    await JobStageLog.destroy({ where: { stageId: id }, transaction })
+    await JobStage.destroy({ where: { stageId: id }, transaction })
+    await Job.update(
+      { currentStageId: null, currentStageStartedAt: null },
+      { where: { currentStageId: id }, transaction }
+    )
+    await stage.destroy({ transaction })
+
+    await auditService.record({
+      userId: actor.id,
+      action: "delete",
+      entity: "process_stage",
+      entityId: id,
+      oldValue: stage,
+      transaction,
+    })
+
+    return { id: Number(id) }
+  })
+}
+
+module.exports = { list, create, update, reorder, remove }

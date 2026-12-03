@@ -13,6 +13,7 @@ module.exports = (sequelize) => {
       jobId: { type: DataTypes.INTEGER, allowNull: false },
       stageId: { type: DataTypes.INTEGER, allowNull: false },
       orderNo: { type: DataTypes.INTEGER, allowNull: false },
+      plannedHours: { type: DataTypes.DECIMAL(6, 2), allowNull: true },
     },
     {
       sequelize,
