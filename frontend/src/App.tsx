@@ -1,5 +1,6 @@
 import { Navigate, Route, Routes } from "react-router-dom"
 import { Toaster } from "@/components/ui/sonner"
+import { Snowfall } from "@/components/ChristmasSnow"
 import { AppShell } from "@/components/layout/AppShell"
 import { ProtectedRoute, RequireRole } from "@/routes/ProtectedRoute"
 import { LoginPage } from "@/pages/LoginPage"
@@ -80,6 +81,7 @@ export function App() {
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
 
+      <Snowfall />
       <Toaster richColors position="top-right" />
     </>
   )

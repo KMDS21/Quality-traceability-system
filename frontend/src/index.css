@@ -176,3 +176,34 @@
       );
   }
 }
+
+/* ---------------------------------------------------------------- December snow (1–31 Dec)
+   One fixed, full-viewport canvas appended by ChristmasSnow.tsx. It sits above
+   the page content but below the sticky header (z-30), the mobile drawer
+   (z-40) and dialogs (z-50), and takes no pointer events. The season check and
+   the stored preference live in src/lib/snow.ts; reduced motion and
+   data-motion="off" stop it. Ink is a plain hex per theme because the canvas
+   reads it — a step of the accent toward white on the light ground, near-white
+   on dark. */
+.snow {
+  position: fixed;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  z-index: 20;
+  pointer-events: none;
+  --snow-ink: #8f97f4;
+}
+.dark .snow {
+  --snow-ink: #eef3ff;
+}
+html[data-snow="off"] .snow,
+html[data-motion="off"] .snow {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .snow {
+    display: none;
+  }
+}
