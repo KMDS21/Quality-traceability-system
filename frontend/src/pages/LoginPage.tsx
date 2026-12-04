@@ -16,6 +16,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { ThemeToggle } from "@/components/ThemeToggle"
+import { SnowToggle } from "@/components/ChristmasSnow"
 import { BrandMark } from "@/components/BrandMark"
 import {
   AlertCircle,
@@ -171,7 +172,8 @@ export function LoginPage() {
               <p className="text-[11px] text-muted-foreground">Die Traceability</p>
             </div>
           </div>
-          <div className="ml-auto">
+          <div className="ml-auto flex items-center gap-1">
+            <SnowToggle />
             <ThemeToggle />
           </div>
         </header>

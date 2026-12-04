@@ -24,6 +24,7 @@ import { useAuth } from "@/context/AuthContext"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { ThemeToggle } from "@/components/ThemeToggle"
+import { SnowToggle } from "@/components/ChristmasSnow"
 import { BrandMark } from "@/components/BrandMark"
 import { cn } from "@/lib/utils"
 
@@ -182,6 +183,7 @@ export function AppShell() {
             <Badge variant="secondary" className="hidden capitalize sm:inline-flex">
               {user?.role}
             </Badge>
+            <SnowToggle />
             <ThemeToggle />
             <Button
               variant="ghost"
